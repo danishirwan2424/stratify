@@ -13,7 +13,7 @@ function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
 
-         {/* 🔒 Protected Route */}
+        {/* 🔒 Protected Route */}
         <Route
           path="/workspace"
           element={
