@@ -8,10 +8,29 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    alert(`Logging in with ${email}`);
-  };
+const handleLogin = async (e) => {
+  e.preventDefault();
+
+  const res = await fetch("http://localhost:5000/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email,
+      password,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (res.ok) {
+    localStorage.setItem("token", data.token);
+    navigate("/workspace");
+  } else {
+    alert(data.message);
+  }
+};
 
   const handleGoogleLogin = () => {
     alert("Google login clicked");
@@ -100,7 +119,7 @@ export default function LoginPage() {
 
         <p className="text-gray-400 text-center mt-6 text-sm">
           Don't have an account?{" "}
-          <a href="#" className="text-indigo-400 hover:text-indigo-200 font-semibold">
+          <a onClick={() => navigate("/signup")} className="text-indigo-400 hover:text-indigo-200 font-semibold">
             Sign Up
           </a>
         </p>

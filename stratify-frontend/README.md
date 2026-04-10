@@ -1,93 +1,73 @@
-# StratifyProject
+# React + TypeScript + Vite
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![React](https://img.shields.io/badge/frontend-React-61dafb?logo=react)
-![Node.js](https://img.shields.io/badge/backend-Node.js-339933?logo=node.js)
-![Tailwind](https://img.shields.io/badge/styling-TailwindCSS-06b6d4?logo=tailwindcss)
+This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
-StratifyProject is a full-stack web application featuring a modern React frontend and a robust Node.js backend. It includes a comprehensive authentication system with Google OAuth integration.
+Currently, two official plugins are available:
 
----
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
 
-## 📁 Folder Structure
+## React Compiler
 
-```text
-StratifyProject/
-├── stratify-frontend/    # React + Tailwind CSS
-└── stratify-backend/     # Node.js + Express API
+The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
 
----
+## Expanding the ESLint configuration
 
-## Getting Started
+If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
 
-1. Prerequisites
-Node.js (v14.x or higher)
+```js
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
 
-npm or yarn
+      // Remove tseslint.configs.recommended and replace with this
+      tseslint.configs.recommendedTypeChecked,
+      // Alternatively, use this for stricter rules
+      tseslint.configs.strictTypeChecked,
+      // Optionally, add this for stylistic rules
+      tseslint.configs.stylisticTypeChecked,
 
-Google Cloud Console account (for OAuth)
+      // Other configs...
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+```
 
-2. Frontend Setup
-cd stratify-frontend
-npm install
-npm start
-The UI will be available at http://localhost:3000/
+You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
 
-3. Backend Setup
-cd stratify-backend
-npm install
-npm run dev
-The API will be available at http://localhost:5000
+```js
+// eslint.config.js
+import reactX from 'eslint-plugin-react-x'
+import reactDom from 'eslint-plugin-react-dom'
 
-🔐 Google OAuth Configuration
-To enable Google Login, you must configure your environment variables:
-
-Go to the Google Cloud Console.
-
-Create a project and navigate to APIs & Services > Credentials.
-
-Create an OAuth 2.0 Client ID.
-
-Set Authorized JavaScript origins to http://localhost:3000.
-
-Set Authorized redirect URIs to http://localhost:5000/auth/google/callback.
-
-Create a .env file in the stratify-backend folder:
-GOOGLE_CLIENT_ID=your_client_id_here
-GOOGLE_CLIENT_SECRET=your_client_secret_here
-SESSION_SECRET=your_random_secret_key
-
-
-🛠 Features
-Modern UI: Built with Tailwind CSS for high performance and responsiveness.
-
-Secure Auth: Integration with Google OAuth 2.0 and session-based management.
-
-API Architecture: Clean Express.js routing and middleware implementation.
-
-Gradients & Animations: Polished user interface with modern design trends.
-
-
-🌿 Git Branching Strategy
-We use a feature-branch workflow to keep the main branch stable:
-
-main: Production-ready code only.
-
-feature/: New development (e.g., feature/login-page).
-git checkout -b feature/your-feature-name
-
-
-🤝 Contributing
-Fork the Project
-
-Create your Feature Branch (git checkout -b feature/AmazingFeature)
-
-Commit your Changes (git commit -m 'Add some AmazingFeature')
-
-Push to the Branch (git push origin feature/AmazingFeature)
-
-Open a Pull Request
-
-
-📄 License
-Distributed under the MIT License. See LICENSE for more information.
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
+      // Enable lint rules for React
+      reactX.configs['recommended-typescript'],
+      // Enable lint rules for React DOM
+      reactDom.configs.recommended,
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+```
