@@ -23,7 +23,7 @@ cd stratify-backend
 npm install
 npm run dev
 
-## 🔐 Environment Variables
+ ## 🔐 Environment Variables
 Create `.env` files in both frontend and backend.
 
 ## 📌 Author
