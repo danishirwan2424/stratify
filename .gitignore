@@ -1,41 +1,53 @@
+# =========================
+# Node.js
+# =========================
+node_modules/
+dist/
+dist-ssr/
+build/
+*.local
+
+# env
+.env
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# =========================
 # Logs
-logs
+# =========================
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
+# =========================
+# OS files
+# =========================
 .DS_Store
+
+# =========================
+# IDE / Editors
+# =========================
+.vscode/
+!.vscode/extensions.json
+.idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-# Node.js
-node_modules/
-dist/
-build/
-.env
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Mac
-.DS_Store
-
-# VSCode
-.vscode/
+# =========================
+# Optional (Python virtual env)
+# =========================
+venv/
+.env/
