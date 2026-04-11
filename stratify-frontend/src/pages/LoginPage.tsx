@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
 import dashboardImg from "../assets/STRATIFY_2.svg";
 
 export default function LoginPage() {
@@ -38,6 +39,11 @@ const handleLogin = async (e) => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-tr from-purple-700 via-indigo-900 to-blue-900 px-4">
+
+      <Helmet>
+        <title>Login — Stratify</title>
+      </Helmet>
+
       <div className="w-full max-w-md bg-gray-900 rounded-2xl shadow-2xl p-8 relative overflow-hidden">
         {/* Decorative Glow */}
         <div className="absolute -top-24 -right-24 w-72 h-72 bg-purple-600 opacity-30 rounded-full blur-3xl pointer-events-none"></div>
@@ -119,7 +125,7 @@ const handleLogin = async (e) => {
 
         <p className="text-gray-400 text-center mt-6 text-sm">
           Don't have an account?{" "}
-          <a onClick={() => navigate("/signup")} className="text-indigo-400 hover:text-indigo-200 font-semibold">
+          <a onClick={() => navigate("/signup")} className="text-indigo-400 hover:text-indigo-200 font-semibold cursor-pointer">
             Sign Up
           </a>
         </p>

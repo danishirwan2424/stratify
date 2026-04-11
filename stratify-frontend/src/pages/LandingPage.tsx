@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FaChartLine, FaRobot, FaLightbulb, FaMagic, FaDatabase, FaBrain } from "react-icons/fa";
+import { Helmet } from "react-helmet-async";
 
 import dashboardImg from "../assets/STRATIFY_2.svg";
 
@@ -53,6 +54,10 @@ export default function HeroStratify() {
       overflow: "hidden",
       position: "relative",
     }}>
+      <Helmet>
+        <title>Stratify — Turn Data Into Decisions</title>
+      </Helmet>
+
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         @keyframes pulse-ring {
@@ -84,6 +89,8 @@ export default function HeroStratify() {
         .hero-s { animation: fade-up .75s ease both; animation-delay: 1.05s; }
         .hero-c { animation: fade-up .75s ease both; animation-delay: 1.3s; }
       `}</style>
+
+      
 
       {/* BG grid */}
       <div style={{
