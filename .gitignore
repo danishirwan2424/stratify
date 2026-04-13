@@ -6,9 +6,14 @@ dist/
 dist-ssr/
 build/
 *.local
+.next/
+.cache/
 
-# env
+# =========================
+# Env
+# =========================
 .env
+*.env
 
 # =========================
 # Python
@@ -18,6 +23,11 @@ __pycache__/
 *.pyo
 *.pyd
 .Python
+
+# =========================
+# Uploads (IMPORTANT)
+# =========================
+stratify-backend/uploads/
 
 # =========================
 # Logs
@@ -47,7 +57,7 @@ lerna-debug.log*
 *.sw?
 
 # =========================
-# Optional (Python virtual env)
+# Python virtual env
 # =========================
 venv/
 .env/
