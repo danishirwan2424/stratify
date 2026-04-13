@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { HelpCircle, Settings, User } from "lucide-react";
-import logo from "../assets/STRATIFY_3.svg";
+import TopBar from "../components/layout/TopBar";
 
 import WorkspaceSideBar from "../components/workspace/WorksapceSideBar";
 
@@ -11,59 +11,55 @@ import TeamView from "../components/workspace/views/TeamView";
 import PersonalView from "../components/workspace/views/PersonalView";
 import CreateView from "../components/workspace/views/CreateView";
 
-import DashboardRenderer from "../components/dashboard/DashboardRenderer";
-
 export default function DataWorkspace() {
   const [activeView, setActiveView] = useState<
     "create" | "recent" | "team" | "personal" | "trash"
   >("recent");
 
-  const [dashboardData, setDashboardData] = useState<any>(null);
-
   const [projectName, setProjectName] = useState("");
   const [projectType, setProjectType] = useState("");
 
-  // 🔥 upload handler (used by CreateView)
-const handleUpload = async (payload: {
-  file: File;
-  projectName: string;
-  projectType: string;
-}) => {
-  const formData = new FormData();
+  // 🔥 upload handler
+  const handleUpload = async (payload: {
+    file: File;
+    projectName: string;
+    projectType: string;
+  }) => {
+    try {
+      const formData = new FormData();
+      formData.append("file", payload.file);
+      formData.append("project_name", payload.projectName);
+      formData.append("project_type", payload.projectType);
 
-  formData.append("file", payload.file);
-  formData.append("project_name", payload.projectName);
-  formData.append("project_type", payload.projectType);
+      const res = await fetch("http://127.0.0.1:8000/upload-excel", {
+        method: "POST",
+        body: formData,
+      });
 
-  const res = await fetch("http://127.0.0.1:8000/upload-excel", {
-    method: "POST",
-    body: formData,
-  });
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(`Upload failed: ${res.status} ${res.statusText} - ${errorText}`);
+      }
 
-  const data = await res.json();
+      const data = await res.json();
 
-  setDashboardData(data.dashboard);
-  setActiveView("recent");
-};
+      console.log("✅ Dashboard created:", data);
+
+      // 🚀 OPEN NEW TAB (Canva-style)
+      window.open(`/dashboard/${data.dashboard_id}`, "_blank");
+
+    } catch (error: any) {
+      console.error("❌ Upload error:", error);
+      alert(`Upload failed!\n${error.message}`);
+    }
+  };
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
 
       {/* TOP BAR */}
       <div className="h-16 w-full bg-white border-b flex items-center px-4">
-        <div className="flex items-center w-1/4">
-          <img src={logo} className="h-12 pl-5" />
-        </div>
-
-        <div className="flex-1 flex justify-center">
-          <Input placeholder="Search datasets..." className="max-w-md" />
-        </div>
-
-        <div className="w-1/4 flex justify-end gap-4">
-          <button><HelpCircle size={20} /></button>
-          <button><Settings size={20} /></button>
-          <button><User size={20} /></button>
-        </div>
+        <TopBar />
       </div>
 
       {/* MAIN */}
@@ -80,20 +76,11 @@ const handleUpload = async (payload: {
         {/* CONTENT */}
         <div className="flex-1 p-6 overflow-auto bg-white">
 
-          {/* 🧠 DASHBOARD VIEW (IMPORTANT) */}
-          {dashboardData && (
-            <div className="mb-6">
-              <DashboardRenderer data={dashboardData} />
-            </div>
-          )}
-
-          {/* UI Views */}
           {activeView === "trash" && <TrashView />}
           {activeView === "recent" && <RecentView />}
           {activeView === "team" && <TeamView />}
           {activeView === "personal" && <PersonalView />}
 
-          {/* pass upload handler */}
           {activeView === "create" && (
             <CreateView
               onUpload={handleUpload}
