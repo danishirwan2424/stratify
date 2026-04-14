@@ -2,8 +2,10 @@ import pandas as pd
 from fastapi import UploadFile
 import os
 import uuid
+import shutil
 
-UPLOAD_DIR = "uploads"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 
 class ExcelService:
 
@@ -14,9 +16,8 @@ class ExcelService:
         file_id = str(uuid.uuid4())
         file_path = os.path.join(UPLOAD_DIR, f"{file_id}_{file.filename}")
 
-        with open(file_path, "wb") as f:
-            content = await file.read()
-            f.write(content)
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
 
         return file_path
 

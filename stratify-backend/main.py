@@ -7,6 +7,7 @@ import psycopg2
 import traceback
 from dotenv import load_dotenv
 from openai import OpenAI
+import pandas as pd
 
 from python.services.excel_service import ExcelService
 from python.core.parser import Parser
@@ -23,11 +24,6 @@ API_KEY = os.getenv("DASHSCOPE_API_KEY")
 if not API_KEY:
     raise Exception("❌ DASHSCOPE_API_KEY not found in .env")
 
-print("✅ API Key Loaded")
-
-# =========================
-# OPENAI CLIENT (Alibaba)
-# =========================
 client = OpenAI(
     api_key=API_KEY,
     base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
@@ -71,7 +67,7 @@ def root():
     return {"message": "Stratify API running"}
 
 # =========================
-# CREATE PROJECT + DASHBOARD
+# CREATE DASHBOARD
 # =========================
 @app.post("/upload-excel")
 async def upload_excel(
@@ -83,23 +79,15 @@ async def upload_excel(
     cursor = conn.cursor()
 
     try:
-        # 1. Save file
         file_path = await ExcelService.save_file(file)
-        print("✅ File saved:", file_path)
-
-        # 2. Read Excel
         df = ExcelService.read_excel(file_path)
-        print("✅ DataFrame:", df.shape)
 
-        # 3. Parse schema
         schema = Parser.analyze_dataframe(df)
 
-        # 4. Fix file type constraint
         file_type = file.filename.split(".")[-1].lower()
         if file_type not in ["csv", "json"]:
             file_type = "csv"
 
-        # 5. Insert dataset
         cursor.execute("""
             INSERT INTO datasets (user_id, dataset_name, file_path, file_type, file_size, status, created_at)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
@@ -115,9 +103,7 @@ async def upload_excel(
         ))
 
         dataset_id = cursor.fetchone()[0]
-        print("✅ Dataset inserted:", dataset_id)
 
-        # 6. Insert columns
         for idx, col in enumerate(df.columns):
             cursor.execute("""
                 INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index)
@@ -129,17 +115,11 @@ async def upload_excel(
                 idx
             ))
 
-        print("✅ Columns inserted")
-
-        # 7. Detect dashboard type
         dashboard_type = Engine.detect_dashboard_type(project_type)
 
-        # 8. Generate dashboard
         dashboard = DashboardGenerator.generate(schema, dashboard_type)
         dashboard["data"] = df.to_dict(orient="records")
-        print("✅ Dashboard generated")
 
-        # 9. Insert dashboard
         cursor.execute("""
             INSERT INTO dashboards (user_id, dataset_id, title, layout_config, created_at)
             VALUES (%s, %s, %s, %s, %s)
@@ -154,12 +134,10 @@ async def upload_excel(
 
         dashboard_id = cursor.fetchone()[0]
 
-        # 10. Commit
         conn.commit()
 
         return {
             "dashboard_id": dashboard_id,
-            "dataset_id": dataset_id,
             "dashboard": dashboard
         }
 
@@ -174,7 +152,7 @@ async def upload_excel(
         conn.close()
 
 # =========================
-# GET ALL DASHBOARDS
+# GET ACTIVE DASHBOARDS
 # =========================
 @app.get("/dashboards")
 def get_dashboards():
@@ -185,6 +163,7 @@ def get_dashboards():
         cursor.execute("""
             SELECT dashboard_id, title, created_at, layout_config
             FROM dashboards
+            WHERE deleted_at IS NULL
             ORDER BY created_at DESC
         """)
 
@@ -205,10 +184,6 @@ def get_dashboards():
 
         return dashboards
 
-    except Exception as e:
-        print("🔥 ERROR:", str(e))
-        raise HTTPException(status_code=500, detail=str(e))
-
     finally:
         cursor.close()
         conn.close()
@@ -223,7 +198,7 @@ def get_dashboard(dashboard_id: int):
 
     try:
         cursor.execute("""
-            SELECT layout_config
+            SELECT title, layout_config
             FROM dashboards
             WHERE dashboard_id = %s
         """, (dashboard_id,))
@@ -233,15 +208,15 @@ def get_dashboard(dashboard_id: int):
         if not row:
             raise HTTPException(status_code=404, detail="Dashboard not found")
 
-        # ✅ DEFINE dashboard FIRST
-        dashboard = row[0]
+        title = row[0]
+        dashboard = row[1]
 
-        # ✅ Handle JSON correctly
         if isinstance(dashboard, str):
             dashboard = json.loads(dashboard)
 
         return {
             "dashboard_id": dashboard_id,
+            "title": title,   # ✅ ADD THIS
             "dashboard": dashboard
         }
 
@@ -252,9 +227,8 @@ def get_dashboard(dashboard_id: int):
     finally:
         cursor.close()
         conn.close()
-
 # =========================
-# 🔥 DELETE DASHBOARD API
+# MOVE TO TRASH
 # =========================
 @app.delete("/dashboards/{dashboard_id}")
 def delete_dashboard(dashboard_id: int):
@@ -262,149 +236,146 @@ def delete_dashboard(dashboard_id: int):
     cursor = conn.cursor()
 
     try:
-        # 🔥 Delete dashboard
         cursor.execute("""
-            DELETE FROM dashboards
-            WHERE dashboard_id = %s
+            UPDATE dashboards
+            SET deleted_at = NOW()
+            WHERE dashboard_id = %s AND deleted_at IS NULL
         """, (dashboard_id,))
 
         conn.commit()
-
-        return {"message": "Dashboard deleted successfully"}
-
-    except Exception as e:
-        conn.rollback()
-        print("🔥 DELETE ERROR:", str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        return {"message": "Moved to trash"}
 
     finally:
         cursor.close()
         conn.close()
 
+# =========================
+# RESTORE
+# =========================
+@app.post("/restore/{dashboard_id}")
+def restore_dashboard(dashboard_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            UPDATE dashboards
+            SET deleted_at = NULL
+            WHERE dashboard_id = %s
+        """, (dashboard_id,))
+
+        conn.commit()
+        return {"message": "Restored"}
+
+    finally:
+        cursor.close()
+        conn.close()
+
+# =========================
+# TRASH LIST
+# =========================
+@app.get("/trash")
+def get_trash():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT dashboard_id, title, deleted_at
+            FROM dashboards
+            WHERE deleted_at IS NOT NULL
+            ORDER BY deleted_at DESC
+        """)
+
+        rows = cursor.fetchall()
+
+        return [
+            {
+                "id": row[0],
+                "name": row[1],
+                "deletedAt": row[2]
+            }
+            for row in rows
+        ]
+
+    finally:
+        cursor.close()
+        conn.close()
+
+# =========================
+# PERMANENT DELETE
+# =========================
+@app.delete("/trash/{dashboard_id}")
+def permanently_delete(dashboard_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            DELETE FROM dashboards
+            WHERE dashboard_id = %s AND deleted_at IS NOT NULL
+        """, (dashboard_id,))
+
+        conn.commit()
+        return {"message": "Deleted permanently"}
+
+    finally:
+        cursor.close()
+        conn.close()
 
 # =========================
 # AI CHATBOT
 # =========================
-import pandas as pd
-
 @app.post("/ai-query")
 async def ai_query(payload: dict):
     try:
         question = payload.get("question", "").lower()
         dashboard = payload.get("dashboard", {})
         data = dashboard.get("data", [])
-        charts = dashboard.get("charts", [])
 
         if not data:
-            return {
-                "type": "text",
-                "answer": "No data available. Please upload a dataset."
-            }
+            return {"type": "text", "answer": "No data available"}
 
         df = pd.DataFrame(data)
 
         numeric_cols = df.select_dtypes(include="number").columns.tolist()
         categorical_cols = df.select_dtypes(exclude="number").columns.tolist()
 
-        # =========================
-        # 🔥 SMART COLUMN SELECTION
-        # =========================
         priority_keywords = ["revenue", "sales", "profit", "amount", "total"]
 
         selected_col = None
-
         for col in numeric_cols:
-            if any(keyword in col.lower() for keyword in priority_keywords):
+            if any(k in col.lower() for k in priority_keywords):
                 selected_col = col
                 break
 
         if not selected_col and numeric_cols:
             selected_col = numeric_cols[0]
 
-        # =========================
-        # 🔥 1. BASIC INFO
-        # =========================
-        if "column" in question:
+        if "kpi" in question or "total" in question:
+            total = df[selected_col].sum()
             return {
-                "type": "text",
-                "answer": f"Columns: {list(df.columns)}"
+                "type": "action",
+                "action": "add_kpi",
+                "metric": selected_col,
+                "answer": f"Total {selected_col} is {int(total)}"
             }
 
-        # =========================
-        # 🔥 2. TREND DETECTION
-        # =========================
-        if "trend" in question or "increase" in question:
-            if selected_col:
-                first = df[selected_col].iloc[0]
-                last = df[selected_col].iloc[-1]
+        if "show" in question:
+            return {
+                "type": "action",
+                "action": "add_chart",
+                "chart": {
+                    "type": "bar_chart",
+                    "x": categorical_cols[0],
+                    "y": selected_col,
+                    "title": f"{selected_col} by {categorical_cols[0]}"
+                },
+                "answer": f"I added a chart"
+            }
 
-                change = ((last - first) / first) * 100 if first != 0 else 0
-                direction = "increased" if change > 0 else "decreased"
-
-                return {
-                    "type": "text",
-                    "answer": f"{selected_col} {direction} by {abs(round(change, 2))}% over time"
-                }
-
-        # =========================
-        # 🔥 3. TOP CATEGORY
-        # =========================
-        if "top" in question or "highest" in question:
-            if selected_col and categorical_cols:
-                cat = categorical_cols[0]
-
-                grouped = df.groupby(cat)[selected_col].sum()
-                top = grouped.idxmax()
-                value = grouped.max()
-
-                return {
-                    "type": "text",
-                    "answer": f"{top} has the highest {selected_col} ({value})"
-                }
-
-        # =========================
-        # 🔥 4. ADD SMART CHART
-        # =========================
-        if "add chart" in question or "show" in question:
-            if selected_col and categorical_cols:
-                return {
-                    "type": "action",
-                    "action": "add_chart",
-                    "chart": {
-                        "type": "bar_chart",
-                        "x": categorical_cols[0],
-                        "y": selected_col,
-                        "title": f"{selected_col} by {categorical_cols[0]}"
-                    },
-                    "answer": f"I added a chart showing {selected_col} by {categorical_cols[0]}"
-                }
-
-        # =========================
-        # 🔥 5. KPI
-        # =========================
-        if "kpi" in question or "total" in question:
-            if selected_col:
-                total = df[selected_col].sum()
-
-                return {
-                    "type": "action",
-                    "action": "add_kpi",
-                    "metric": selected_col,
-                    "answer": f"Total {selected_col} is {int(total)}"
-                }
-
-        # =========================
-        # 🔥 FALLBACK
-        # =========================
-        return {
-            "type": "text",
-            "answer": "Ask me about trends, top values, KPI, or charts."
-        }
+        return {"type": "text", "answer": "Ask about KPI or charts"}
 
     except Exception as e:
         print("🔥 AI ERROR:", str(e))
-        traceback.print_exc()
-        return {
-            "type": "text",
-            "answer": "Error analyzing data"
-        }
+        return {"type": "text", "answer": "Error"}

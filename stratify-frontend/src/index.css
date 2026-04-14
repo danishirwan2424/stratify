@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+.react-grid-item {
+    transition: all 200ms ease;
+}
+
+.react-grid-item.react-grid-placeholder {
+    background: rgba(99, 102, 241, 0.2);
+    border-radius: 12px;
+    transition: all 200ms ease;
+}

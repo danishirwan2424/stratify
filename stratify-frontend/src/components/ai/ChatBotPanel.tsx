@@ -1,90 +1,68 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-type Props = {
-  dashboard: any;
-  onAction: (action: any) => void;
+type Insight = {
+  id: number;
+  type: string;
+  context_text: string;
+  action?: any;
 };
 
-export default function ChatbotPanel({ dashboard, onAction }: Props) {
-  const [messages, setMessages] = useState<string[]>([]);
-  const [input, setInput] = useState("");
+export default function ChatbotPanel({ dashboard, onAction }: any) {
+  const [insights, setInsights] = useState<Insight[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const sendMessage = async () => {
-    if (!input.trim()) return;
+  useEffect(() => {
+    if (!dashboard?.dataset_id) return;
 
-    const userMsg = input;
-    setMessages(prev => [...prev, "🧑 " + userMsg]);
-    setInput("");
+    setLoading(true);
 
-    try {
-      console.log("📊 Sending dashboard:", dashboard); // ✅ correct debug
+    fetch(`http://127.0.0.1:8000/analyze/${dashboard.dataset_id}`, {
+      method: "POST",
+    })
+      .then(res => res.json())
+      .then(data => {
+        setInsights(data.insights || []);
+      })
+      .finally(() => setLoading(false));
+  }, [dashboard?.dataset_id]);
 
-      const res = await fetch("http://127.0.0.1:8000/ai-query", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          question: userMsg,
-          dashboard: dashboard,
-        }),
-      });
+return (
+  <div className="w-72 bg-white border-l p-4 overflow-y-auto">
+    <h3 className="text-sm font-semibold mb-3">AI Suggestions</h3>
 
-      const data = await res.json();
+    {loading && <p className="text-xs text-gray-400">Analyzing...</p>}
 
-      // =========================
-      // 🔥 TEXT RESPONSE
-      // =========================
-      if (data.type === "text") {
-        setMessages(prev => [...prev, "🤖 " + data.answer]);
-      }
+    {insights.map((insight) => (
+      <div key={insight.id} className="mb-3 p-3 border rounded-lg">
+        <p className="text-xs text-gray-700">
+          {insight.context_text}
+        </p>
 
-      // =========================
-      // 🔥 ACTION RESPONSE
-      // =========================
-      if (data.type === "action") {
-        setMessages(prev => [...prev, "🤖 " + data.answer]);
+        {insight.action && (
+          <button
+            onClick={() => {
+              // 1. Apply action to dashboard
+              onAction(insight.action);
 
-        // 🔥 Apply action to dashboard
-        onAction(data);
-      }
-
-    } catch (err) {
-      setMessages(prev => [...prev, "❌ Error talking to AI"]);
-    }
-  };
-
-  return (
-    <div className="w-1/5 bg-white border-l flex flex-col">
-
-      {/* Header */}
-      <div className="p-3 border-b font-semibold">
-        AI Assistant
+              // 2. Save action to backend
+              fetch("http://127.0.0.1:8000/analytics-actions", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  dashboard_id: dashboard?.id,
+                  action: insight.action,
+                }),
+              });
+            }}
+            className="mt-2 text-xs bg-indigo-600 text-white px-2 py-1 rounded"
+          >
+            Apply
+          </button>
+        )}
       </div>
-
-      {/* Messages */}
-      <div className="flex-1 p-3 overflow-auto text-sm space-y-2">
-        {messages.map((msg, i) => (
-          <div key={i}>{msg}</div>
-        ))}
-      </div>
-
-      {/* Input */}
-      <div className="p-3 border-t flex gap-2">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          className="flex-1 border rounded px-2 py-1 text-sm"
-          placeholder="Ask about your data..."
-        />
-        <button
-          onClick={sendMessage}
-          className="px-3 py-1 bg-black text-white rounded"
-        >
-          Send
-        </button>
-      </div>
-
-    </div>
-  );
+    ))}
+  </div>
+);
 }

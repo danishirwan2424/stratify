@@ -1,111 +1,81 @@
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
+import { Responsive } from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
+import "react-resizable/css/styles.css";
 
-type Chart = {
-  type: string;
-  title: string;
-  x?: string;
-  y?: string;
-  category?: string;
-  value?: string;
-  metric?: string;
-};
+import ChartRenderer from "../dashboard/ChartRenderer";
 
 type Props = {
-  charts: Chart[];
+  charts: any[];
   data: any[];
+  onRemove?: (index: number) => void;
 };
 
-export default function DashboardRenderer({ charts, data }: Props) {
-  const COLORS = ["#000000", "#8884d8", "#82ca9d", "#ffc658"];
+export default function DashboardRenderer({
+  charts,
+  data,
+  onRemove,
+}: Props) {
+  const layout = charts.map((_, i) => ({
+    i: i.toString(),
+    x: (i % 2) * 6,
+    y: Math.floor(i / 2) * 4,
+    w: 6,
+    h: 4,
+  }));
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      {charts.map((chart, index) => {
-        return (
-          <div
-            key={index}
-            className="bg-white border rounded-xl p-4 shadow-sm"
-          >
-            <h3 className="text-sm font-semibold mb-4">{chart.title}</h3>
+<Responsive
+  className="layout"
+  layouts={{
+    lg: layout,
+    md: layout,
+    sm: layout,
+  }}
+  breakpoints={{
+    lg: 1200,
+    md: 996,
+    sm: 768,
+  }}
+  cols={{
+    lg: 12,
+    md: 10,
+    sm: 6,
+  }}
+  rowHeight={80}
+  width={1200}
 
-            {/* LINE CHART */}
-            {chart.type === "line_chart" && (
-              <ResponsiveContainer width="100%" height={250}>
-                <LineChart data={data}>
-                  <XAxis dataKey={chart.x} />
-                  <YAxis />
-                  <Tooltip />
-                  <Line
-                    type="monotone"
-                    dataKey={chart.y}
-                    stroke="#000"
-                    strokeWidth={2}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
+  // 🔥 SMOOTH SETTINGS
+  useCSSTransforms={true}
+  transitionDuration={200}
+  compactType="vertical"
+  preventCollision={false}
 
-            {/* BAR CHART */}
-            {chart.type === "bar_chart" && (
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={data}>
-                  <XAxis dataKey={chart.x} />
-                  <YAxis />
-                  <Tooltip />
-                  <Bar dataKey={chart.y} fill="#000000" />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
+  isDraggable={true}
+  isResizable={true}
 
-            {/* PIE CHART */}
-            {chart.type === "pie_chart" && (
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie
-                    data={data}
-                    dataKey={chart.value}
-                    nameKey={chart.category}
-                    outerRadius={80}
-                    fill="#000"
-                  >
-                    {data.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
+  draggableHandle=".drag-handle"
+>
+      {charts.map((chart, index) => (
+        <div
+          key={index.toString()}
+          className="bg-white rounded-xl shadow p-3 relative transition-all duration-200 hover:shadow-lg"
+        >
+          <div className="flex justify-between items-center mb-2">
+            <div className="drag-handle cursor-move text-xs text-gray-400 hover:text-indigo-500 transition">
+              Drag
+            </div>
 
-            {/* KPI CARD */}
-            {chart.type === "kpi_card" && (
-              <div className="flex flex-col items-center justify-center h-[200px]">
-                <p className="text-3xl font-bold text-black">
-                  {data?.reduce(
-                    (sum, item) => sum + (item[chart.metric!] || 0),
-                    0
-                  )}
-                </p>
-                <p className="text-xs text-gray-500 mt-2">
-                  Total {chart.metric}
-                </p>
-              </div>
-            )}
+            <button
+              onClick={() => onRemove && onRemove(index)}
+              className="text-xs text-red-500 hover:text-red-700"
+            >
+              Remove
+            </button>
           </div>
-        );
-      })}
-    </div>
+
+          <ChartRenderer chart={chart} data={data} />
+        </div>
+      ))}
+    </Responsive>
   );
 }
