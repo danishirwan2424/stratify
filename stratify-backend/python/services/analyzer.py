@@ -1,67 +1,70 @@
-"""
-========================================
-📊 Dataset Analyzer (Insight Engine)
-========================================
-
-This module analyzes a dataset (DataFrame) and generates:
-✔ Data insights (trends, top values, min/max)
-✔ Anomaly detection (outliers)
-✔ Smart chart recommendations
-
-----------------------------------------
-🧠 What it does:
-
-1. Trend Analysis
-   - Detects if numeric values increase or decrease over time
-   - Calculates percentage change
-
-2. Top Category Detection
-   - Finds which category has the highest metric value
-
-3. Min / Max Insights
-   - Identifies highest and lowest values in numeric columns
-
-4. Outlier Detection
-   - Uses mean ± 2*std to detect anomalies
-
-5. Chart Recommendations
-   - Suggests:
-     • Line chart (time series)
-     • Bar chart (category comparison)
-     • Pie chart (distribution)
-
-----------------------------------------
-📦 Output format:
-
-Returns a list of insights like:
-
-[
-  {
-    "type": "trend | insight | anomaly | recommendation",
-    "context_text": "...",
-    "action": {...}  # optional (for UI automation)
-  }
-]
-
-----------------------------------------
-🎯 Purpose:
-
-This acts as the "intelligence layer" of the system:
-→ Explains the data
-→ Suggests what charts to build
-→ Powers AI chatbot insights
-
-========================================
-"""
-
 import pandas as pd
+
+# =========================
+# 🔥 HELPERS
+# =========================
+
+def safe_first(cols):
+    return cols[0] if len(cols) > 0 else None
+
+
+def detect_datetime(df: pd.DataFrame):
+    """Try converting columns to datetime"""
+    for col in df.columns:
+        try:
+            df[col] = pd.to_datetime(df[col])
+        except:
+            pass
+    return df
+
+
+def pick_numeric(df: pd.DataFrame):
+    priority = ["total", "revenue", "sales", "amount", "value"]
+
+    for col in df.columns:
+        if any(p in col.lower() for p in priority):
+            return col
+
+    numeric = df.select_dtypes(include="number").columns
+    return numeric[0] if len(numeric) > 0 else None
+
+
+def pick_categorical(df: pd.DataFrame):
+    for col in df.columns:
+        if df[col].dtype == "object":
+            return col
+    return None
+
+
+def validate_insights(insights, df):
+    """Remove invalid charts"""
+    valid = []
+
+    for ins in insights:
+        if "action" in ins:
+            chart = ins["action"]["chart"]
+
+            if chart.get("x") in df.columns and chart.get("y") in df.columns:
+                valid.append(ins)
+        else:
+            valid.append(ins)
+
+    return valid
+
+
+# =========================
+# 🔥 MAIN ANALYZER
+# =========================
 
 def analyze_dataset(df: pd.DataFrame):
     insights = []
 
-    numeric_cols = df.select_dtypes(include=['number']).columns
-    categorical_cols = df.select_dtypes(include=['object']).columns
-    date_cols = df.select_dtypes(include=['datetime']).columns
+    # 🔥 Clean + detect datetime
+    df = detect_datetime(df)
+
+    numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
+    categorical_cols = df.select_dtypes(include=['object']).columns.tolist()
+    date_cols = df.select_dtypes(include=['datetime']).columns.tolist()
 
     # =========================
     # 🔥 1. TREND ANALYSIS
@@ -76,11 +79,12 @@ def analyze_dataset(df: pd.DataFrame):
             else:
                 change_pct = 0
 
-            if abs(change_pct) > 5:  # ignore small noise
+            if abs(change_pct) > 5:
                 direction = "increased" if change_pct > 0 else "decreased"
 
                 insights.append({
                     "type": "trend",
+                    "priority": "high",
                     "context_text": f"{col} {direction} by {round(change_pct, 2)}%"
                 })
 
@@ -97,28 +101,28 @@ def analyze_dataset(df: pd.DataFrame):
 
                 insights.append({
                     "type": "insight",
-                    "context_text": f"{top} has the highest {num} ({value})"
+                    "priority": "medium",
+                    "context_text": f"{top} leads in {num} with {value}"
                 })
 
     # =========================
-    # 🔥 3. MIN / MAX VALUES
+    # 🔥 3. MIN / MAX
     # =========================
     for col in numeric_cols:
-        max_val = df[col].max()
-        min_val = df[col].min()
-
         insights.append({
             "type": "insight",
-            "context_text": f"Highest {col} is {max_val}"
+            "priority": "low",
+            "context_text": f"Highest {col} is {df[col].max()}"
         })
 
         insights.append({
             "type": "insight",
-            "context_text": f"Lowest {col} is {min_val}"
+            "priority": "low",
+            "context_text": f"Lowest {col} is {df[col].min()}"
         })
 
     # =========================
-    # 🔥 4. OUTLIER DETECTION
+    # 🔥 4. OUTLIERS
     # =========================
     for col in numeric_cols:
         mean = df[col].mean()
@@ -133,55 +137,79 @@ def analyze_dataset(df: pd.DataFrame):
             if len(outliers) > 0:
                 insights.append({
                     "type": "anomaly",
+                    "priority": "high",
                     "context_text": f"{col} contains {len(outliers)} outliers"
                 })
 
     # =========================
-    # 🔥 5. CHART RECOMMENDATIONS
+    # 🔥 5. SMART CHARTS
     # =========================
-    if len(date_cols) > 0 and len(numeric_cols) > 0:
+    num_col = pick_numeric(df)
+    cat_col = pick_categorical(df)
+    date_col = safe_first(date_cols)
+
+    # 📈 Line chart (time series)
+    if date_col and num_col:
         insights.append({
             "type": "recommendation",
-            "context_text": "Use a line chart to analyze trends over time",
+            "priority": "high",
+            "context_text": f"Trend detected in {num_col}",
             "action": {
                 "action": "add_chart",
                 "chart": {
                     "type": "line_chart",
-                    "x": date_cols[0],
-                    "y": numeric_cols[0],
-                    "title": f"{numeric_cols[0]} Over Time"
+                    "x": date_col,
+                    "y": num_col,
+                    "title": f"{num_col} Over Time"
                 }
             }
         })
 
-    if len(categorical_cols) > 0 and len(numeric_cols) > 0:
+    # 📊 Bar chart (category)
+    if cat_col and num_col:
         insights.append({
             "type": "recommendation",
-            "context_text": "Use a bar chart to compare categories",
+            "priority": "medium",
+            "context_text": f"Compare {num_col} across {cat_col}",
             "action": {
                 "action": "add_chart",
                 "chart": {
                     "type": "bar_chart",
-                    "x": categorical_cols[0],
-                    "y": numeric_cols[0],
-                    "title": f"{numeric_cols[0]} by {categorical_cols[0]}"
+                    "x": cat_col,
+                    "y": num_col,
+                    "title": f"{num_col} by {cat_col}"
                 }
             }
         })
 
-    if len(categorical_cols) > 0:
+    # 🥧 Pie chart (distribution)
+    if cat_col and num_col:
         insights.append({
             "type": "recommendation",
-            "context_text": "Use a pie chart to see distribution",
+            "priority": "low",
+            "context_text": f"Distribution of {cat_col}",
             "action": {
                 "action": "add_chart",
                 "chart": {
                     "type": "pie_chart",
-                    "category": categorical_cols[0],
-                    "value": numeric_cols[0] if len(numeric_cols) > 0 else None,
-                    "title": f"{categorical_cols[0]} Distribution"
+                    "x": cat_col,
+                    "y": num_col,
+                    "title": f"{cat_col} Distribution"
                 }
             }
         })
+
+    # =========================
+    # 🔥 6. SORT + LIMIT
+    # =========================
+    insights = sorted(
+        insights,
+        key=lambda x: {"high": 0, "medium": 1, "low": 2}.get(x.get("priority", "low"))
+    )[:10]
+
+    # =========================
+    # 🔥 7. VALIDATE
+    # =========================
+    insights = validate_insights(insights, df)
 
     return insights

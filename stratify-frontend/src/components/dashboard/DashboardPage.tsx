@@ -2,160 +2,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import DashboardRenderer from "../../components/dashboard/DashboardRenderer";
 import TopBar from "../layout/TopBar";
-import ChatbotPanel from "../../components/ai/ChatbotPanel";
+import ChatbotPanel from "../../components/ai/ChatBotPanel";
 import ToolsPanel from "../../components/workspace/ToolsPanel";
-import {
-  BarChart2,
-  ChevronLeft,
-  Hash,
-  Layers,
-  Loader2,
-  Save,
-  AlertCircle,
-  Undo2,
-  Redo2,
-} from "lucide-react";
+import DataTable from "../../components/dashboard/DataTable";
+import { AlertCircle, BarChart2, Check, Loader2, Pencil, Save, Table2 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Chart = {
+export type Chart = {
   type: string;
   metric?: string;
   title?: string;
   [key: string]: unknown;
 };
 
-type Dashboard = {
-  id?: string | number;
-  name?: string;
+export type Dashboard = {
+  id?: number | string;
+  dataset_id?: number;
+  dashboard_id?: number | string;
   charts: Chart[];
   data: unknown[];
 };
 
-type Action =
+export type Action =
   | { action: "add_chart"; chart: Chart }
   | { action: "add_kpi"; metric: string }
   | { action: "update_chart_type"; chart_type: string }
   | { action: "remove_last_chart" };
 
-// ─── Hook: fetch dashboard ────────────────────────────────────────────────────
-
-type FetchState = "idle" | "loading" | "error";
-
-function useDashboard(id: string | undefined) {
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [fetchState, setFetchState] = useState<FetchState>("loading");
-  const [dashboardTitle, setDashboardTitle] = useState<string>("Untitled Dashboard");
-
-  useEffect(() => {
-    if (!id) return;
-    setFetchState("loading");
-    fetch(`http://127.0.0.1:8000/dashboards/${id}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        setDashboard(data.dashboard);
-        setDashboardTitle(data.title || "Untitled Dashboard");
-        setFetchState("idle");
-      })
-      .catch(() => setFetchState("error"));
-  }, [id]);
-
-  return { dashboard, setDashboard, fetchState };
-}
-
-// ─── Hook: undo/redo history ──────────────────────────────────────────────────
-
-function useHistory<T>(initial: T) {
-  const [history, setHistory] = useState<T[]>([]);
-  const [future, setFuture] = useState<T[]>([]);
-  const [current, setCurrent] = useState<T>(initial);
-
-  const push = useCallback(
-    (next: T) => {
-      setHistory((h) => [...h, current]);
-      setFuture([]);
-      setCurrent(next);
-    },
-    [current]
-  );
-
-  const undo = useCallback(() => {
-    if (!history.length) return;
-    setFuture((f) => [current, ...f]);
-    const prev = history[history.length - 1];
-    setHistory((h) => h.slice(0, -1));
-    setCurrent(prev);
-  }, [history, current]);
-
-  const redo = useCallback(() => {
-    if (!future.length) return;
-    setHistory((h) => [...h, current]);
-    const next = future[0];
-    setFuture((f) => f.slice(1));
-    setCurrent(next);
-  }, [future, current]);
-
-  return { current, setCurrent, push, undo, redo, canUndo: history.length > 0, canRedo: future.length > 0 };
-}
-
-// ─── Save button ──────────────────────────────────────────────────────────────
-
+type FetchState = "loading" | "idle" | "error";
 type SaveState = "idle" | "saving" | "saved" | "error";
-
-function SaveButton({ dashboard, id }: { dashboard: Dashboard | null; id: string | undefined }) {
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handleSave = async () => {
-    if (!dashboard || !id || saveState === "saving") return;
-    setSaveState("saving");
-    try {
-      const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dashboard }),
-      });
-      if (!res.ok) throw new Error();
-      setSaveState("saved");
-    } catch {
-      setSaveState("error");
-    } finally {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
-    }
-  };
-
-  const label =
-    saveState === "saving" ? "Saving…"
-    : saveState === "saved" ? "Saved"
-    : saveState === "error" ? "Failed"
-    : "Save";
-
-  const style =
-    saveState === "saved"
-      ? "bg-emerald-600 text-white border-emerald-600"
-      : saveState === "error"
-      ? "bg-red-500 text-white border-red-500"
-      : "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700";
-
-  return (
-    <button
-      onClick={handleSave}
-      disabled={saveState === "saving"}
-      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-95 ${style}`}
-    >
-      {saveState === "saving" ? (
-        <Loader2 size={12} className="animate-spin" />
-      ) : (
-        <Save size={12} />
-      )}
-      {label}
-    </button>
-  );
-}
 
 // ─── Loading screen ───────────────────────────────────────────────────────────
 
@@ -190,7 +66,242 @@ function ErrorScreen({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-// ─── DashboardPage ─────────────────────────────────────────────────────────────
+// ─── Editable title ───────────────────────────────────────────────────────────
+
+function EditableTitle({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const commit = () => {
+    const trimmed = draft.trim() || "Untitled Dashboard";
+    onChange(trimmed);
+    setDraft(trimmed);
+    setEditing(false);
+  };
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  // Keep draft in sync when value changes externally
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [value, editing]);
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") {
+            setDraft(value);
+            setEditing(false);
+          }
+        }}
+        className="text-xs font-semibold text-gray-700 bg-gray-100 border border-indigo-300 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-indigo-300 w-48"
+      />
+    );
+  }
+
+  return (
+    <button
+      onClick={() => {
+        setDraft(value);
+        setEditing(true);
+      }}
+      className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 hover:text-indigo-600 group transition-colors"
+    >
+      {value}
+      <Pencil size={11} className="opacity-0 group-hover:opacity-50 transition-opacity" />
+    </button>
+  );
+}
+
+// ─── Save button ──────────────────────────────────────────────────────────────
+
+function SaveButton({
+  dashboard,
+  title,
+  id,
+  isDirty,
+  onSaved,
+}: {
+  dashboard: Dashboard | null;
+  title: string;
+  id: string | undefined;
+  isDirty: boolean;
+  onSaved: () => void;
+}) {
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleSave = async () => {
+    if (!dashboard || !id || saveState === "saving") return;
+    setSaveState("saving");
+    try {
+      const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        // Include the title in the save payload
+        body: JSON.stringify({ dashboard, title }),
+      });
+      if (!res.ok) throw new Error();
+      setSaveState("saved");
+      onSaved();
+    } catch {
+      setSaveState("error");
+    } finally {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
+    }
+  };
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const isSaved = saveState === "saved";
+  const isError = saveState === "error";
+  const isSaving = saveState === "saving";
+
+  return (
+    <button
+      onClick={handleSave}
+      disabled={isSaving || (!isDirty && saveState === "idle")}
+      className={[
+        "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-95",
+        isSaved
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : isError
+          ? "bg-red-50 text-red-600 border-red-200"
+          : isDirty
+          ? "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700"
+          : "bg-white text-gray-300 border-gray-200 cursor-not-allowed",
+      ].join(" ")}
+    >
+      {isSaving ? (
+        <Loader2 size={12} className="animate-spin" />
+      ) : isSaved ? (
+        <Check size={12} />
+      ) : (
+        <Save size={12} />
+      )}
+      {isSaving ? "Saving…" : isSaved ? "Saved" : isError ? "Failed — retry" : "Save"}
+    </button>
+  );
+}
+
+// ─── Chart validation ─────────────────────────────────────────────────────────
+
+function validateChart(chart: Chart, data: unknown[]): Chart {
+  if (!data || data.length === 0) return chart;
+
+  const firstRow = data[0];
+  if (typeof firstRow !== "object" || firstRow === null) return chart;
+
+  const columns = Object.keys(firstRow as Record<string, unknown>);
+
+  const isNumericColumn = (col: string): boolean => {
+    let valid = 0;
+    let total = 0;
+    for (let i = 0; i < Math.min(15, data.length); i++) {
+      const row = data[i] as Record<string, unknown>;
+      const val = row[col];
+      if (val !== null && val !== "") {
+        total++;
+        if (!isNaN(parseFloat(String(val)))) valid++;
+      }
+    }
+    if (total === 0) return false;
+    return valid / total > 0.4;
+  };
+
+  const numericCols = columns.filter(isNumericColumn);
+  const textCols = columns.filter((col) => !isNumericColumn(col));
+
+  // No numeric columns at all → fallback to a basic bar chart
+  if (numericCols.length === 0) {
+    return {
+      type: "bar_chart",
+      x: columns[0],
+      y: columns[1] ?? columns[0],
+      title: chart.title ?? "Auto-generated chart",
+    };
+  }
+
+  // Scatter chart
+  if (chart.type === "scatter_chart") {
+    return {
+      ...chart,
+      x: numericCols.includes(String(chart.x)) ? chart.x : numericCols[0],
+      y: numericCols.includes(String(chart.y)) ? chart.y : numericCols[1] ?? numericCols[0],
+    };
+  }
+
+  // Bar chart
+  if (chart.type === "bar_chart") {
+    return {
+      ...chart,
+      x: columns.includes(String(chart.x)) ? chart.x : textCols[0] ?? columns[0],
+      y: numericCols.includes(String(chart.y)) ? chart.y : numericCols[0],
+    };
+  }
+
+  // Line chart
+  if (chart.type === "line_chart") {
+    return {
+      ...chart,
+      x: columns.includes(String(chart.x)) ? chart.x : columns[0],
+      y: numericCols.includes(String(chart.y)) ? chart.y : numericCols[0],
+    };
+  }
+
+  // Unknown type → convert to bar chart
+  return {
+    type: "bar_chart",
+    x: textCols[0] ?? columns[0],
+    y: numericCols[0],
+    title: chart.title ?? "Auto-fixed chart",
+  };
+}
+
+// ─── Empty state ──────────────────────────────────────────────────────────────
+
+function EmptyState({ hasData }: { hasData: boolean }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
+      <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center">
+        <BarChart2 size={20} className="text-gray-400" />
+      </div>
+      <div>
+        <p className="text-sm font-medium text-gray-600">
+          {hasData ? "No charts yet" : "No dataset loaded"}
+        </p>
+        <p className="text-xs text-gray-400 mt-1">
+          {hasData
+            ? "Ask the AI assistant to generate charts for your data"
+            : "Upload a dataset to get started"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ─── DashboardPage ────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
   const { id } = useParams<{ id: string }>();
@@ -199,157 +310,195 @@ export default function DashboardPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [dashboardTitle, setDashboardTitle] = useState("Untitled Dashboard");
   const [fetchState, setFetchState] = useState<FetchState>("loading");
+  const [showTable, setShowTable] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
+  // ─── Fetch ──────────────────────────────────────────────────────────────────
 
-const handleRemoveChart = (index: number) => {
-  setDashboard((prev) => {
-    if (!prev) return prev;
-
-    return {
-      ...prev,
-      charts: prev.charts.filter((_, i) => i !== index),
-    };
-  });
-};
-
-
-  // 🔥 FETCH DASHBOARD
-  useEffect(() => {
+  const loadDashboard = useCallback(() => {
     if (!id) return;
-
     setFetchState("loading");
 
     fetch(`http://127.0.0.1:8000/dashboards/${id}`)
       .then((res) => {
-        if (!res.ok) throw new Error("Failed fetch");
+        if (!res.ok) throw new Error();
         return res.json();
       })
       .then((data) => {
-        console.log("📊 DASHBOARD LOADED:", data);
-
-        const safeDashboard = {
-          charts: data.dashboard?.charts || [],
-          data: data.dashboard?.data || [],
-        };
-
-        setDashboard(safeDashboard);
-        setDashboardTitle(data.title || "Untitled Dashboard");
+        setDashboard({
+          charts: data.dashboard?.charts ?? [],
+          data: data.dashboard?.data ?? [],
+          dataset_id: data.dataset_id,
+          dashboard_id: id,
+        });
+        setDashboardTitle(data.title ?? "Untitled Dashboard");
         setFetchState("idle");
+        setIsDirty(false);
       })
-      .catch((err) => {
-        console.error("❌ FETCH ERROR:", err);
-        setFetchState("error");
-      });
+      .catch(() => setFetchState("error"));
   }, [id]);
 
-  // 🔥 HANDLE ACTIONS (AI / manual)
-  const handleAction = useCallback(
-    (action: Action) => {
-      setDashboard((prev) => {
-        if (!prev) return prev;
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
-        switch (action.action) {
-          case "add_chart":
-            return {
-              ...prev,
-              charts: [...prev.charts, action.chart],
-            };
+  // Warn on tab close with unsaved changes
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
 
-          case "add_kpi":
-            return {
-              ...prev,
-              charts: [
-                ...prev.charts,
-                {
-                  type: "kpi_card",
-                  metric: action.metric,
-                  title: `Total ${action.metric}`,
-                },
-              ],
-            };
+  // ─── Actions ─────────────────────────────────────────────────────────────────
 
-          case "update_chart_type":
-            return {
-              ...prev,
-              charts: prev.charts.map((c) => ({
-                ...c,
-                type: action.chart_type,
-              })),
-            };
+  const handleAction = useCallback((action: Action) => {
+    setDashboard((prev) => {
+      if (!prev) return prev;
 
-          case "remove_last_chart":
-            return {
-              ...prev,
-              charts: prev.charts.slice(0, -1),
-            };
-
-          default:
-            return prev;
+      switch (action.action) {
+        case "add_chart": {
+          const fixedChart = validateChart(action.chart, prev.data as unknown[]);
+          return { ...prev, charts: [...prev.charts, fixedChart] };
         }
-      });
-    },
-    []
-  );
 
-  // 🔥 STATES
+        case "add_kpi":
+          return {
+            ...prev,
+            charts: [
+              ...prev.charts,
+              {
+                type: "kpi_card",
+                metric: action.metric,
+                title: `Total ${action.metric}`,
+              },
+            ],
+          };
+
+        case "update_chart_type":
+          return {
+            ...prev,
+            charts: prev.charts.map((c) => ({ ...c, type: action.chart_type })),
+          };
+
+        case "remove_last_chart":
+          return { ...prev, charts: prev.charts.slice(0, -1) };
+
+        default:
+          return prev;
+      }
+    });
+
+    setIsDirty(true);
+  }, []);
+
+  // ─── Remove a specific chart by index ────────────────────────────────────────
+
+  const handleRemoveChart = useCallback((index: number) => {
+    setDashboard((prev) => {
+      if (!prev) return prev;
+      const charts = prev.charts.filter((_, i) => i !== index);
+      return { ...prev, charts };
+    });
+    setIsDirty(true);
+  }, []);
+
+  // ─── Render ──────────────────────────────────────────────────────────────────
+
   if (fetchState === "loading") return <LoadingScreen />;
-  if (fetchState === "error")
-    return <ErrorScreen onRetry={() => window.location.reload()} />;
+  if (fetchState === "error") return <ErrorScreen onRetry={loadDashboard} />;
   if (!dashboard) return null;
 
-  const hasCharts = dashboard.charts && dashboard.charts.length > 0;
-  const hasData = dashboard.data && dashboard.data.length > 0;
-  
+  const hasCharts = dashboard.charts.length > 0;
+  const hasData = (dashboard.data as unknown[]).length > 0;
 
   return (
     <div className="h-screen flex flex-col bg-[#f5f6f8]">
       <TopBar />
 
       {/* Toolbar */}
-      <div className="h-12 bg-white border-b flex items-center px-4 gap-3">
-        <button onClick={() => navigate(-1)} className="text-xs text-gray-500">
-          Back
+      <div className="h-12 bg-white border-b flex items-center px-4 gap-3 shrink-0">
+        <button
+          onClick={() => navigate(-1)}
+          className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors"
+        >
+          ← Back
         </button>
+
+        <div className="w-px h-5 bg-gray-200" />
+
+        {/* Segmented view toggle */}
+        <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5">
+          <button
+            onClick={() => setShowTable(false)}
+            className={[
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+              !showTable
+                ? "bg-white text-gray-800 shadow-sm"
+                : "text-gray-500 hover:text-gray-700",
+            ].join(" ")}
+          >
+            <BarChart2 size={12} />
+            Charts
+          </button>
+          <button
+            onClick={() => setShowTable(true)}
+            className={[
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+              showTable
+                ? "bg-white text-gray-800 shadow-sm"
+                : "text-gray-500 hover:text-gray-700",
+            ].join(" ")}
+          >
+            <Table2 size={12} />
+            Data
+          </button>
+        </div>
 
         <div className="flex-1" />
 
-        <span className="text-xs font-semibold text-gray-700">
-          {dashboardTitle}
-        </span>
+        {/* Unsaved indicator */}
+        {isDirty && (
+          <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
+            Unsaved changes
+          </span>
+        )}
+
+        {/* Editable title */}
+        <EditableTitle
+          value={dashboardTitle}
+          onChange={(v) => {
+            setDashboardTitle(v);
+            setIsDirty(true);
+          }}
+        />
+
+        <SaveButton
+          dashboard={dashboard}
+          title={dashboardTitle}
+          id={id}
+          isDirty={isDirty}
+          onSaved={() => setIsDirty(false)}
+        />
       </div>
 
-      {/* WORK AREA */}
+      {/* Work area */}
       <div className="flex-1 flex overflow-hidden">
-
-        {/* LEFT */}
+        {/* Left panel */}
         <ToolsPanel onAction={handleAction} data={dashboard.data} />
 
-        {/* CENTER */}
-        <main className="flex-1 pt-6 pl-6 pr-6 flex justify-center overflow-auto">
-          <div className="w-full max-w-5xl pb-6">
-            <div className="bg-white rounded-xl shadow p-6 min-h-[400px]">
-
-              {/* 🔥 DEBUG INFO */}
-              <div className="text-[10px] text-gray-300 mb-2">
-                charts: {dashboard.charts?.length} | data: {dashboard.data?.length}
-              </div>
-
-              {/* 🔥 CASE 1: NO DATA */}
-              {!hasData && (
-                <div className="text-center text-gray-400">
-                  No dataset loaded
-                </div>
-              )}
-
-              {/* 🔥 CASE 2: DATA EXISTS BUT NO CHARTS */}
-              {hasData && !hasCharts && (
-                <div className="text-center text-gray-500">
-                  Data loaded but no charts generated
-                </div>
-              )}
-
-              {/* 🔥 CASE 3: NORMAL */}
-              {hasData && hasCharts && (
+        {/* Centre */}
+        <main className="flex-1 overflow-auto p-6">
+          <div className="max-w-5xl mx-auto">
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 min-h-[400px]">
+              {showTable ? (
+                <DataTable data={dashboard.data} />
+              ) : !hasData || !hasCharts ? (
+                <EmptyState hasData={hasData} />
+              ) : (
                 <DashboardRenderer
                   charts={dashboard.charts}
                   data={dashboard.data}
@@ -360,31 +509,11 @@ const handleRemoveChart = (index: number) => {
           </div>
         </main>
 
-        {/* RIGHT */}
-        <ChatbotPanel dashboard={dashboard} onAction={handleAction} />
+        {/* Right panel */}
+        <div className="w-80 flex-shrink-0 h-full">
+          <ChatbotPanel dashboard={dashboard} onAction={handleAction} />
+        </div>
       </div>
     </div>
-  );
-}
-
-// ─── ToolButton ───────────────────────────────────────────────────────────────
-
-function ToolButton({
-  icon,
-  label,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 active:scale-[0.97] transition-all border border-transparent hover:border-indigo-100"
-    >
-      <span className="text-current opacity-70">{icon}</span>
-      {label}
-    </button>
   );
 }

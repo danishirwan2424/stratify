@@ -51,8 +51,8 @@ export default function CreateView({
   return (
     <div className="flex flex-col items-center justify-center h-[70vh] text-center">
 
-      <div className="p-4 bg-gray-100 rounded-full mb-4">
-        <Plus size={28} />
+      <div className="p-4 bg-white rounded-full mb-4">
+        
       </div>
 
       <h3 className="text-lg font-semibold">Create New Project</h3>

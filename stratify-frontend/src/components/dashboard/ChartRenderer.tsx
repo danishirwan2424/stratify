@@ -19,10 +19,13 @@ type Props = {
   data: any[];
 };
 
+
+
 export default function ChartRenderer({ chart, data }: Props) {
   if (!chart) return null;
 
-  const { type, x, y, category, value } = chart;
+  // 🔥 SINGLE STANDARD FORMAT
+  const { type, x, y } = chart;
 
   const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444"];
 
@@ -55,11 +58,12 @@ export default function ChartRenderer({ chart, data }: Props) {
       return (
         <ResponsiveContainer width="100%" height={250}>
           <PieChart>
-            <Pie data={data} dataKey={value} nameKey={category}>
+            <Pie data={data} dataKey={y} nameKey={x}>
               {data.map((_, i) => (
                 <Cell key={i} fill={COLORS[i % COLORS.length]} />
               ))}
             </Pie>
+            <Tooltip />
           </PieChart>
         </ResponsiveContainer>
       );
@@ -77,6 +81,10 @@ export default function ChartRenderer({ chart, data }: Props) {
       );
 
     default:
-      return <div className="text-xs text-gray-400">Unsupported chart</div>;
+      return (
+        <div className="text-xs text-gray-400">
+          Unsupported chart type: {type}
+        </div>
+      );
   }
 }

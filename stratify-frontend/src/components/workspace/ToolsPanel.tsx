@@ -11,6 +11,7 @@ import {
 
 import { autoChartConfig, autoDetectChart } from "../../utils/chartAuto";
 
+
 type Action =
   | { action: "add_chart"; chart: any }
   | { action: "add_kpi"; metric: string };
@@ -37,6 +38,7 @@ function ToolButton({
       {icon}
       {label}
     </button>
+    
   );
 }
 
