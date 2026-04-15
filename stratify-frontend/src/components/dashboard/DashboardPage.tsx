@@ -422,8 +422,16 @@ export default function DashboardPage() {
       {/* Toolbar */}
       <div className="h-12 bg-white border-b flex items-center px-4 gap-3 shrink-0">
         <button
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors"
+          onClick={() => {
+            // Attempt to close the tab
+            window.close();
+          
+            // Fallback: if the tab wasn't opened by script, navigate instead
+            setTimeout(() => {
+              navigate("/workspace");
+            }, 50);
+          }}
+          className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700        transition-colors"
         >
           ← Back
         </button>
