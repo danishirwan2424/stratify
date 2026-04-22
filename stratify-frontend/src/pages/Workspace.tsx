@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
-import { HelpCircle, Settings, User } from "lucide-react";
 import TopBar from "../components/layout/TopBar";
 
 import WorkspaceSideBar from "../components/workspace/WorksapceSideBar";
@@ -10,57 +8,68 @@ import RecentView from "../components/workspace/views/RecentView";
 import TeamView from "../components/workspace/views/TeamView";
 import PersonalView from "../components/workspace/views/PersonalView";
 import CreateView from "../components/workspace/views/CreateView";
+import SettingsView from "../components/workspace/views/SettingsView";
 
 export default function DataWorkspace() {
   const [activeView, setActiveView] = useState<
-    "create" | "recent" | "team" | "personal" | "trash"
+    "create" | "recent" | "team" | "personal" | "trash"| "settings"
   >("recent");
 
   const [projectName, setProjectName] = useState("");
   const [projectType, setProjectType] = useState("");
+  const [workspaceId, setWorkspaceId] = useState<number | null>(1);
+  const [showSettings, setShowSettings] = useState(false);
 
   // 🔥 upload handler
-  const handleUpload = async (payload: {
-    file: File;
-    projectName: string;
-    projectType: string;
-  }) => {
-    try {
-      const formData = new FormData();
-      formData.append("file", payload.file);
-      formData.append("project_name", payload.projectName);
-      formData.append("project_type", payload.projectType);
+const handleUpload = async (payload: {
+  file: File;
+  projectName: string;
+  projectType: string;
+}) => {
+  try {
+    const storedUser = localStorage.getItem("user");
+    const user = storedUser ? JSON.parse(storedUser) : null;
 
-      const res = await fetch("http://127.0.0.1:8000/upload-excel", {
-        method: "POST",
-        body: formData,
-      });
+    console.log("UPLOAD USER:", user); // 🔥 DEBUG
 
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`Upload failed: ${res.status} ${res.statusText} - ${errorText}`);
-      }
-
-      const data = await res.json();
-
-      console.log("✅ Dashboard created:", data);
-
-      // 🚀 OPEN NEW TAB (Canva-style)
-      window.open(`/dashboard/${data.dashboard_id}`, "_blank");
-
-    } catch (error: any) {
-      console.error("❌ Upload error:", error);
-      alert(`Upload failed!\n${error.message}`);
+    if (!user?.user_id) {
+      alert("User not logged in");
+      return;
     }
-  };
+
+    const formData = new FormData();
+    formData.append("file", payload.file);
+    formData.append("project_name", payload.projectName);
+    formData.append("project_type", payload.projectType);
+    formData.append("user_id", String(user.user_id)); 
+
+    const res = await fetch("http://127.0.0.1:8000/upload-excel", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`Upload failed: ${res.status} ${res.statusText} - ${errorText}`);
+    }
+
+    const data = await res.json();
+
+    console.log("✅ Dashboard created:", data);
+
+    window.open(`/dashboard/${data.dashboard_id}`, "_blank");
+
+  } catch (error: any) {
+    console.error("❌ Upload error:", error);
+    alert(`Upload failed!\n${error.message}`);
+  }
+};
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
 
       {/* TOP BAR */}
-      <div className="h-16 w-full bg-white border-b flex items-center px-4">
-        <TopBar />
-      </div>
+      <TopBar onOpenSettings={() => setShowSettings(true)} />
 
       {/* MAIN */}
       <div className="flex flex-1 overflow-hidden">
@@ -78,8 +87,9 @@ export default function DataWorkspace() {
 
           {activeView === "trash" && <TrashView />}
           {activeView === "recent" && <RecentView />}
-          {activeView === "team" && <TeamView />}
+          {activeView === "team" && (<TeamView workspaceId={workspaceId} />)}
           {activeView === "personal" && <PersonalView />}
+          {showSettings && (<SettingsView onClose={() => setShowSettings(false)} />)}
 
           {activeView === "create" && (
             <CreateView

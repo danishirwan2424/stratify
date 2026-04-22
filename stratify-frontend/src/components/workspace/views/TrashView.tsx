@@ -1,26 +1,15 @@
 import { useEffect, useState, useCallback } from "react";
-import { Trash2, RotateCcw, X, AlertTriangle, Package } from "lucide-react";
+import { Trash2, X, Package } from "lucide-react";
 
-type DeletedItem = {
-  id: number;
-  name: string;
-  deletedAt: string;
-};
-
+type DeletedItem = { id: number; name: string; deletedAt: string };
 type ToastType = "success" | "error";
-
-type Toast = {
-  id: number;
-  message: string;
-  type: ToastType;
-};
+type Toast = { id: number; message: string; type: ToastType };
 
 const BASE_URL = "http://127.0.0.1:8000";
 
-// ── Toast ────────────────────────────────────────────────────────────────────
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   useEffect(() => {
-    const t = setTimeout(() => onDismiss(toast.id), 3200);
+    const t = setTimeout(() => onDismiss(toast.id), 3500);
     return () => clearTimeout(t);
   }, [toast.id, onDismiss]);
 
@@ -30,19 +19,15 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       : "bg-red-50 border-red-200 text-red-800";
 
   return (
-    <div
-      className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium shadow-md animate-slide-in ${colors}`}
-      style={{ animation: "slideIn 0.2s ease" }}
-    >
-      <span>{toast.message}</span>
-      <button onClick={() => onDismiss(toast.id)} className="ml-1 opacity-60 hover:opacity-100">
-        <X size={13} />
+    <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border shadow ${colors}`}>
+      <span className="text-sm">{toast.message}</span>
+      <button onClick={() => onDismiss(toast.id)}>
+        <X size={14} />
       </button>
     </div>
   );
 }
 
-// ── Confirm Dialog ────────────────────────────────────────────────────────────
 function ConfirmDialog({
   itemName,
   onConfirm,
@@ -53,32 +38,24 @@ function ConfirmDialog({
   onCancel: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px]">
-      <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4 border border-gray-100">
-        <div className="flex items-start gap-3 mb-4">
-          <div className="mt-0.5 flex-shrink-0 w-9 h-9 bg-red-100 rounded-full flex items-center justify-center">
-            <AlertTriangle size={16} className="text-red-600" />
-          </div>
-          <div>
-            <p className="font-semibold text-gray-900 text-sm">Delete permanently?</p>
-            <p className="text-sm text-gray-500 mt-0.5">
-              <span className="font-medium text-gray-700">"{itemName}"</span> will be gone forever.
-              This cannot be undone.
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2 justify-end">
+    <div className="fixed inset-0 flex items-center justify-center bg-black/30 z-50">
+      <div className="bg-white p-6 rounded-xl shadow-lg w-80 space-y-3">
+        <p className="font-semibold text-gray-900">Delete permanently?</p>
+        <p className="text-sm text-gray-500">
+          "{itemName}" will be removed forever and cannot be recovered.
+        </p>
+        <div className="flex justify-end gap-2 pt-1">
           <button
             onClick={onCancel}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition"
           >
             Cancel
           </button>
           <button
             onClick={onConfirm}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 active:scale-95 transition-all"
+            className="px-3 py-1.5 text-sm rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
           >
-            Delete Forever
+            Delete forever
           </button>
         </div>
       </div>
@@ -86,99 +63,162 @@ function ConfirmDialog({
   );
 }
 
-// ── Skeleton loader ───────────────────────────────────────────────────────────
-function SkeletonRow() {
-  return (
-    <div className="flex items-center justify-between p-4 border border-gray-100 rounded-xl bg-white">
-      <div className="space-y-2 flex-1">
-        <div className="h-3.5 w-40 bg-gray-100 rounded animate-pulse" />
-        <div className="h-2.5 w-28 bg-gray-100 rounded animate-pulse" />
-      </div>
-      <div className="flex gap-2">
-        <div className="h-7 w-16 bg-gray-100 rounded-lg animate-pulse" />
-        <div className="h-7 w-24 bg-gray-100 rounded-lg animate-pulse" />
-      </div>
-    </div>
-  );
-}
-
-// ── TrashView ─────────────────────────────────────────────────────────────────
 export default function TrashView() {
   const [deletedItems, setDeletedItems] = useState<DeletedItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<Record<number, "restore" | "delete" | null>>(
-    {}
-  );
+  const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState<DeletedItem | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
+  /* ── toasts ── */
   const addToast = useCallback((message: string, type: ToastType) => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => [...prev, { id: Date.now(), message, type }]);
   }, []);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const fetchTrash = useCallback(async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/trash`);
-      if (!res.ok) throw new Error("Failed to fetch");
-      const data = await res.json();
-      setDeletedItems(data);
-    } catch {
-      addToast("Could not load trash. Is the server running?", "error");
-    } finally {
-      setLoading(false);
-    }
+  /* ── fetch ── */
+  useEffect(() => {
+    fetch(`${BASE_URL}/trash`)
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
+      .then(setDeletedItems)
+      .catch(() => addToast("Failed to load trash", "error"))
+      .finally(() => setLoading(false));
   }, [addToast]);
 
-  useEffect(() => {
-    fetchTrash();
-  }, [fetchTrash]);
+  /* ── selection ── */
+  const isAllSelected = deletedItems.length > 0 && selectedItems.size === deletedItems.length;
+  const isIndeterminate = selectedItems.size > 0 && selectedItems.size < deletedItems.length;
 
+  const toggleSelect = (id: number) => {
+    setSelectedItems((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedItems(new Set());
+    } else {
+      setSelectedItems(new Set(deletedItems.map((i) => i.id)));
+    }
+  };
+
+  const clearSelection = () => setSelectedItems(new Set());
+
+  /* ── single restore ── */
   const handleRestore = async (item: DeletedItem) => {
-    setActionLoading((prev) => ({ ...prev, [item.id]: "restore" }));
     try {
       const res = await fetch(`${BASE_URL}/restore/${item.id}`, { method: "POST" });
       if (!res.ok) throw new Error();
       setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
-      addToast(`"${item.name}" restored successfully.`, "success");
+      setSelectedItems((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      addToast(`Restored "${item.name}"`, "success");
     } catch {
-      addToast(`Failed to restore "${item.name}".`, "error");
-    } finally {
-      setActionLoading((prev) => ({ ...prev, [item.id]: null }));
+      addToast(`Failed to restore "${item.name}"`, "error");
     }
   };
 
+  /* ── single delete ── */
   const handleDeleteConfirmed = async () => {
     if (!confirmDelete) return;
     const item = confirmDelete;
     setConfirmDelete(null);
-    setActionLoading((prev) => ({ ...prev, [item.id]: "delete" }));
     try {
       const res = await fetch(`${BASE_URL}/trash/${item.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
       setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
-      addToast(`"${item.name}" permanently deleted.`, "success");
+      setSelectedItems((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      addToast(`Deleted "${item.name}"`, "success");
     } catch {
-      addToast(`Failed to delete "${item.name}".`, "error");
-    } finally {
-      setActionLoading((prev) => ({ ...prev, [item.id]: null }));
+      addToast(`Failed to delete "${item.name}"`, "error");
+    }
+  };
+
+  /* ── bulk restore ── */
+  const handleBulkRestore = async () => {
+    const ids = [...selectedItems];
+    const results = await Promise.allSettled(
+      ids.map((id) => fetch(`${BASE_URL}/restore/${id}`, { method: "POST" }))
+    );
+    const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
+    if (succeeded.length > 0) {
+      setDeletedItems((prev) => prev.filter((i) => !succeeded.includes(i.id)));
+      setSelectedItems((prev) => {
+        const next = new Set(prev);
+        succeeded.forEach((id) => next.delete(id));
+        return next;
+      });
+      addToast(`Restored ${succeeded.length} item${succeeded.length > 1 ? "s" : ""}`, "success");
+    }
+    if (succeeded.length < ids.length) {
+      addToast(`${ids.length - succeeded.length} item(s) failed to restore`, "error");
+    }
+  };
+
+  /* ── bulk delete ── */
+  const handleBulkDelete = async () => {
+    const ids = [...selectedItems];
+    const results = await Promise.allSettled(
+      ids.map((id) => fetch(`${BASE_URL}/trash/${id}`, { method: "DELETE" }))
+    );
+    const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
+    if (succeeded.length > 0) {
+      setDeletedItems((prev) => prev.filter((i) => !succeeded.includes(i.id)));
+      setSelectedItems((prev) => {
+        const next = new Set(prev);
+        succeeded.forEach((id) => next.delete(id));
+        return next;
+      });
+      addToast(`Deleted ${succeeded.length} item${succeeded.length > 1 ? "s" : ""} forever`, "success");
+    }
+    if (succeeded.length < ids.length) {
+      addToast(`${ids.length - succeeded.length} item(s) failed to delete`, "error");
+    }
+  };
+
+  /* ── restore all ── */
+  const handleRestoreAll = async () => {
+    const all = [...deletedItems];
+    const results = await Promise.allSettled(
+      all.map((item) => fetch(`${BASE_URL}/restore/${item.id}`, { method: "POST" }))
+    );
+    const succeeded = all.filter((_, i) => results[i].status === "fulfilled");
+    if (succeeded.length > 0) {
+      setDeletedItems((prev) => prev.filter((i) => !succeeded.some((s) => s.id === i.id)));
+      setSelectedItems(new Set());
+      addToast(`Restored ${succeeded.length} item${succeeded.length > 1 ? "s" : ""}`, "success");
+    }
+    if (succeeded.length < all.length) {
+      addToast(`${all.length - succeeded.length} item(s) failed to restore`, "error");
     }
   };
 
   return (
     <>
-      {/* Toasts */}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 items-end">
+      {/* toasts */}
+      <div className="fixed top-4 right-4 space-y-2 z-50">
         {toasts.map((t) => (
           <ToastItem key={t.id} toast={t} onDismiss={dismissToast} />
         ))}
       </div>
 
-      {/* Confirm dialog */}
+      {/* confirm dialog */}
       {confirmDelete && (
         <ConfirmDialog
           itemName={confirmDelete.name}
@@ -187,111 +227,115 @@ export default function TrashView() {
         />
       )}
 
-      <div className="h-full w-full flex flex-col">
-        {/* Header */}
+      <div className="p-4">
+        {/* header */}
         <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2">
-            <Trash2 size={18} className="text-gray-400" />
-            <h2 className="text-lg font-semibold text-gray-900">Trash</h2>
+          <div className="flex items-center gap-3">
+            <Trash2 size={16} className="text-gray-400" />
+            <h2 className="text-base font-semibold text-gray-900">Trash</h2>
             {!loading && deletedItems.length > 0 && (
-              <span className="text-xs bg-gray-100 text-gray-500 font-medium px-2 py-0.5 rounded-full">
+              <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
                 {deletedItems.length}
               </span>
             )}
           </div>
+
           {!loading && deletedItems.length > 0 && (
-            <p className="text-xs text-gray-400">Items are permanently deleted after 30 days</p>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleRestoreAll}
+                className="text-xs text-emerald-600 hover:underline"
+              >
+                Restore all
+              </button>
+              <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 accent-blue-600"
+                  checked={isAllSelected}
+                  ref={(el) => { if (el) el.indeterminate = isIndeterminate; }}
+                  onChange={toggleSelectAll}
+                />
+                Select all
+              </label>
+            </div>
           )}
         </div>
 
-        {/* Content */}
+        {/* bulk action bar */}
+        {selectedItems.size > 0 && (
+          <div className="sticky top-0 z-10 mb-3 flex items-center justify-between bg-blue-50 border border-blue-100 px-4 py-2 rounded-xl">
+            <p className="text-sm font-medium text-blue-700">
+              {selectedItems.size} selected
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={clearSelection}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 bg-white hover:bg-gray-50 transition"
+              >
+                Clear
+              </button>
+              <button
+                onClick={handleBulkRestore}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition"
+              >
+                Restore
+              </button>
+              <button
+                onClick={handleBulkDelete}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
+              >
+                Delete forever
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* list */}
         {loading ? (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <SkeletonRow key={i} />
+              <div key={i} className="h-14 rounded-xl bg-gray-100 animate-pulse" />
             ))}
           </div>
         ) : deletedItems.length === 0 ? (
-          <div className="flex flex-col items-center justify-center flex-1 min-h-[50vh] text-center select-none">
-            <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center mb-4">
-              <Package size={24} className="text-gray-300" />
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-gray-50 border flex items-center justify-center mb-4">
+              <Package size={22} className="text-gray-300" />
             </div>
             <p className="text-sm font-semibold text-gray-700">Trash is empty</p>
-            <p className="text-xs text-gray-400 mt-1 max-w-xs leading-relaxed">
-              Items you delete will appear here. You can restore them or remove them permanently.
-            </p>
+            <p className="text-xs text-gray-400 mt-1">Deleted items will appear here</p>
           </div>
         ) : (
           <div className="space-y-2">
-            {deletedItems.map((item) => {
-              const busy = actionLoading[item.id];
-              return (
-                <div
-                  key={item.id}
-                  className={`group flex items-center justify-between px-4 py-3 border rounded-xl bg-white transition-all duration-150 ${
-                    busy ? "opacity-60 pointer-events-none" : "hover:border-gray-200 hover:shadow-sm"
-                  } border-gray-100`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0">
-                      <Trash2 size={13} className="text-gray-300" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-medium text-sm text-gray-800 truncate">{item.name}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        Deleted {new Date(item.deletedAt).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                        {" · "}
-                        {new Date(item.deletedAt).toLocaleTimeString(undefined, {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 ml-3 flex-shrink-0">
-                    <button
-                      onClick={() => handleRestore(item)}
-                      disabled={!!busy}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 active:scale-95 transition-all border border-emerald-100"
-                    >
-                      {busy === "restore" ? (
-                        <span className="w-3 h-3 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <RotateCcw size={11} />
-                      )}
-                      Restore
-                    </button>
-                    <button
-                      onClick={() => setConfirmDelete(item)}
-                      disabled={!!busy}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 active:scale-95 transition-all border border-transparent hover:border-red-100"
-                    >
-                      {busy === "delete" ? (
-                        <span className="w-3 h-3 border-2 border-red-400 border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <X size={11} />
-                      )}
-                      Delete Forever
-                    </button>
+            {deletedItems.map((item) => (
+              <div
+                key={item.id}
+                className={`flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                  selectedItems.has(item.id)
+                    ? "bg-blue-50 border-blue-200"
+                    : "bg-white border-gray-100 hover:border-gray-200 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-blue-600"
+                    checked={selectedItems.has(item.id)}
+                    onChange={() => toggleSelect(item.id)}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-gray-800 truncate">{item.name}</p>
+                    <p className="text-xs text-gray-400">
+                      Deleted {new Date(item.deletedAt).toLocaleDateString()}
+                    </p>
                   </div>
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         )}
       </div>
-
-      <style>{`
-        @keyframes slideIn {
-          from { opacity: 0; transform: translateX(12px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-      `}</style>
     </>
   );
 }

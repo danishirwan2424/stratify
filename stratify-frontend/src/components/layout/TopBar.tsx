@@ -4,12 +4,39 @@ import { Input } from "@/components/ui/input";
 import logo from "../../assets/STRATIFY_3.svg";
 import Swal from "sweetalert2";
 
-export default function TopBar() {
-  const [openMenu, setOpenMenu] = useState(false);
+type MenuType = "user" | "settings" | null;
+
+export default function TopBar({ onOpenSettings }: any) {
+  const [openMenu, setOpenMenu] = useState<MenuType>(null);
+
+  // 🔥 SETTINGS STATE
+  const [settings, setSettings] = useState(() => {
+    return JSON.parse(
+      localStorage.getItem("settings") ||
+        JSON.stringify({
+          darkMode: false,
+          autoSave: true,
+          aiSuggestions: true,
+        })
+    );
+  });
+
+  // 🔥 SAVE SETTINGS
+  useEffect(() => {
+    localStorage.setItem("settings", JSON.stringify(settings));
+  }, [settings]);
+
+  // 🔥 APPLY DARK MODE
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      "dark",
+      settings.darkMode
+    );
+  }, [settings.darkMode]);
 
   // 🔥 CLOSE MENU WHEN CLICK OUTSIDE
   useEffect(() => {
-    const close = () => setOpenMenu(false);
+    const close = () => setOpenMenu(null);
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
   }, []);
@@ -27,13 +54,8 @@ export default function TopBar() {
     if (!confirm.isConfirmed) return;
 
     try {
-      // ❗ If you have backend logout API → call it here
-      // await fetch("http://127.0.0.1:8000/logout", { method: "POST" });
-
-      // 🔥 CLEAR LOCAL STORAGE / TOKEN
       localStorage.removeItem("token");
 
-      // ✅ SUCCESS ALERT
       await Swal.fire({
         icon: "success",
         title: "Signed out",
@@ -41,9 +63,7 @@ export default function TopBar() {
         showConfirmButton: false,
       });
 
-      // 🔥 REDIRECT TO LOGIN
       window.location.href = "/login";
-
     } catch (err) {
       Swal.fire({
         icon: "error",
@@ -65,50 +85,49 @@ export default function TopBar() {
         <Input placeholder="Search datasets..." className="max-w-md" />
       </div>
 
-      {/* Actions */}
-      <div className="w-1/4 flex justify-end gap-4 relative">
+{/* Actions */}
+<div className="w-1/4 flex justify-end gap-4 relative">
 
-        <button><HelpCircle size={20} /></button>
-        <button><Settings size={20} /></button>
+  <button><HelpCircle size={20} /></button>
 
-        {/* 👤 USER ICON */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpenMenu(!openMenu);
-          }}
-          className="relative"
-        >
-          <User size={20} />
-        </button>
+  {/* ⚙️ SETTINGS (POPUP) */}
+  <button onClick={onOpenSettings}>
+    <Settings size={20} />
+  </button>
 
-        {/* 🔥 DROPDOWN MENU */}
-        {openMenu && (
-          <div
-            className="absolute right-0 top-10 w-44 bg-white border rounded-lg shadow-lg z-20"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* MANAGE ACCOUNT */}
-            <button
-              onClick={() => {
-                window.location.href = "/account";
-              }}
-              className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm"
-            >
-              Manage Account
-            </button>
+  {/* 👤 USER */}
+  <button
+    onClick={(e) => {
+      e.stopPropagation();
+      setOpenMenu(prev => (prev === "user" ? null : "user"));
+    }}
+  >
+    <User size={20} />
+  </button>
 
-            {/* SIGN OUT */}
-            <button
-              onClick={handleSignOut}
-              className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600 text-sm"
-            >
-              Sign Out
-            </button>
-          </div>
-        )}
+  {/* 👤 USER MENU */}
+  {openMenu === "user" && (
+    <div
+      className="absolute right-0 top-10 w-44 bg-white border rounded-lg shadow-lg z-20"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        onClick={() => (window.location.href = "/account")}
+        className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm"
+      >
+        Manage Account
+      </button>
 
-      </div>
+      <button
+        onClick={handleSignOut}
+        className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600 text-sm"
+      >
+        Sign Out
+      </button>
+    </div>
+  )}
+
+</div>
     </div>
   );
 }

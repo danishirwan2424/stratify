@@ -12,7 +12,7 @@ export default function LoginPage() {
 const handleLogin = async (e) => {
   e.preventDefault();
 
-  const res = await fetch("http://localhost:5000/login", {
+  const res = await fetch("http://localhost:5000/api/auth/login", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -23,13 +23,23 @@ const handleLogin = async (e) => {
     }),
   });
 
+  
+
   const data = await res.json();
 
   if (res.ok) {
+    localStorage.removeItem("user");
+    localStorage.setItem("user", JSON.stringify(data.user));
     localStorage.setItem("token", data.token);
-    navigate("/workspace");
-  } else {
-    alert(data.message);
+
+    const role = data.user.role;
+
+    if (role === "superadmin") {
+      navigate("/superadmin");
+    } else {
+      navigate("/workspace");
+      window.location.reload();
+    } 
   }
 };
 

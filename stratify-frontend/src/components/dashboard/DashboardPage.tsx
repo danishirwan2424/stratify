@@ -283,19 +283,93 @@ function validateChart(chart: Chart, data: unknown[]): Chart {
 
 function EmptyState({ hasData }: { hasData: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
+    <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
       <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center">
-        <BarChart2 size={20} className="text-gray-400" />
+        <BarChart2 size={20} className="text-gray-700" />
       </div>
       <div>
         <p className="text-sm font-medium text-gray-600">
           {hasData ? "No charts yet" : "No dataset loaded"}
         </p>
-        <p className="text-xs text-gray-400 mt-1">
+        <p className="text-xs text-gray-500 mt-1">
           {hasData
             ? "Ask the AI assistant to generate charts for your data"
             : "Upload a dataset to get started"}
         </p>
+      </div>
+    </div>
+  );
+}
+
+function InviteModal({ onClose }: { onClose: () => void }) {
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("member");
+
+  const workspaceId = 1; // 🔥 replace later
+
+  const sendInvite = async () => {
+    try {
+      const res = await fetch("http://localhost:5000/api/invite", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          email,
+          role,
+        }),
+      });
+
+      if (!res.ok) throw new Error();
+
+      alert("Invite sent!");
+      onClose();
+    } catch {
+      alert("Failed to send invite");
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
+      <div className="bg-white p-6 rounded-xl w-80 shadow-lg">
+        <h4 className="font-semibold mb-4 text-gray-800">
+          Invite Teammate
+        </h4>
+
+        <input
+          type="email"
+          placeholder="Enter email"
+          className="w-full border px-3 py-2 rounded mb-3 text-sm"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+
+        <select
+          className="w-full border px-3 py-2 rounded mb-4 text-sm"
+          value={role}
+          onChange={(e) => setRole(e.target.value)}
+        >
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
+          <option value="viewer">Viewer</option>
+        </select>
+
+        <div className="flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="text-sm text-gray-500"
+          >
+            Cancel
+          </button>
+
+          <button
+            onClick={sendInvite}
+            className="bg-indigo-600 text-white px-3 py-1.5 rounded text-sm hover:bg-indigo-700"
+          >
+            Send Invite
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -312,6 +386,7 @@ export default function DashboardPage() {
   const [fetchState, setFetchState] = useState<FetchState>("loading");
   const [showTable, setShowTable] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
 
   // ─── Fetch ──────────────────────────────────────────────────────────────────
 
@@ -467,6 +542,12 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex-1" />
+        <button
+          onClick={() => setShowInvite(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg          bg-indigo-600 text-white hover:bg-indigo-700 transition active:scale-95"
+        >
+          Invite
+        </button>
 
         {/* Unsaved indicator */}
         {isDirty && (
@@ -500,8 +581,8 @@ export default function DashboardPage() {
 
         {/* Centre */}
         <main className="flex-1 overflow-auto p-6">
-          <div className="max-w-5xl mx-auto">
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 min-h-[400px]">
+          <div className="w-full mx-auto h-full overflow-auto bg-white">
+            <div className="bg-white rounded-xl border border-gray-300 shadow-sm p-5 h-full w-full overflow-auto">
               {showTable ? (
                 <DataTable data={dashboard.data} />
               ) : !hasData || !hasCharts ? (
@@ -513,6 +594,7 @@ export default function DashboardPage() {
                   onRemove={handleRemoveChart}
                 />
               )}
+              {showInvite && <InviteModal onClose={() => setShowInvite(false)} />}
             </div>
           </div>
         </main>
@@ -524,4 +606,5 @@ export default function DashboardPage() {
       </div>
     </div>
   );
+  
 }

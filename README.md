@@ -50,7 +50,7 @@ DATABASE_URL=postgresql://user:password@localhost:5432/stratify_db
 
 ## ⚙️ Setup
 ### FrontEnd
-cd stratify-backend
+cd stratify-frontend
 npm run dev
 
 ## 🔗 BackEnd 
