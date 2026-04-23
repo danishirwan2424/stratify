@@ -101,7 +101,7 @@ async def upload_excel(
         # SAVE DATASET
         # =========================
         cursor.execute("""
-            INSERT INTO datasets (user_id, dataset_name, file_path, file_type, file_size, status, created_at)
+            INSERT INTO datasets (user_id, dataset_name, file_path, file_type, file_size, row_count, status, created_at)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING dataset_id
         """, (
@@ -208,9 +208,6 @@ def get_dashboards(user_id: int = Query(...)):
         for row in rows:
             db_user_id = row[4]
 
-            if db_user_id != user_id:
-                continue
-
             layout = row[3]
             if isinstance(layout, str):
                 layout = json.loads(layout)
@@ -221,6 +218,75 @@ def get_dashboards(user_id: int = Query(...)):
                 "created_at": row[2].isoformat(),
                 "layout_config": layout,
                 "user_id": db_user_id,
+            })
+
+        return dashboards
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+
+# =========================
+# GET ALL DASHBOARDS (ADMIN)
+# =========================
+@app.get("/admin/dashboards")
+def get_all_dashboards():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT 
+                d.dashboard_id,
+                d.title,
+                d.created_at,
+                d.last_accessed,
+
+                u.user_id,
+                u.username,
+                u.email,
+
+                ds.dataset_name,
+                ds.file_size,
+                ds.row_count,
+
+                w.name AS workspace_name
+
+            FROM dashboards d
+            JOIN users u ON d.user_id = u.user_id
+            LEFT JOIN datasets ds ON d.dataset_id = ds.dataset_id
+            LEFT JOIN workspaces w ON d.workspace_id = w.workspace_id
+
+            WHERE d.deleted_at IS NULL
+            ORDER BY d.created_at DESC
+        """)
+
+        rows = cursor.fetchall()
+
+        dashboards = []
+
+        for row in rows:
+            dashboards.append({
+                "dashboard_id": row[0],
+                "title": row[1],
+                "created_at": row[2].isoformat(),
+                "last_accessed": row[3].isoformat() if row[3] else None,
+
+                "user": {
+                    "user_id": row[4],
+                    "username": row[5],
+                    "email": row[6],
+                },
+
+                "dataset": {
+                    "name": row[7],
+                    "file_size": row[8],
+                    "row_count": row[9],
+                },
+
+                "workspace": row[10],
             })
 
         return dashboards
@@ -361,6 +427,70 @@ def get_trash(user_id: int):
     finally:
         cursor.close()
         conn.close()
+
+# =========================
+# ADMIN DELETE DASHBOARD
+# =========================
+@app.delete("/admin/delete-dashboard/{dashboard_id}")
+def admin_delete_dashboard(dashboard_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        # 1. Get dataset + file
+        cursor.execute("""
+            SELECT d.dataset_id, ds.file_path
+            FROM dashboards d
+            LEFT JOIN datasets ds ON d.dataset_id = ds.dataset_id
+            WHERE d.dashboard_id = %s
+        """, (dashboard_id,))
+
+        row = cursor.fetchone()
+
+        if not row:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        dataset_id, file_path = row
+
+        # 2. Delete file from disk
+        if file_path and os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+                print(f"🗑️ File deleted: {file_path}")
+            except Exception as e:
+                print(f"⚠️ File delete failed: {e}")
+
+        # 3. Delete dataset (this will CASCADE)
+        if dataset_id:
+            cursor.execute("""
+                DELETE FROM datasets
+                WHERE dataset_id = %s
+            """, (dataset_id,))
+            # CASCADE will remove:
+            # - dataset_columns
+            # - dataset_tags
+
+        # 4. Delete dashboard (this will CASCADE)
+        cursor.execute("""
+            DELETE FROM dashboards
+            WHERE dashboard_id = %s
+        """, (dashboard_id,))
+        # CASCADE will remove:
+        # - analytics_results
+        # - user_dashboard_access
+
+        conn.commit()
+
+        return {"message": "Dashboard and all related data permanently deleted"}
+
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+    finally:
+        cursor.close()
+        conn.close()
+
 
 # =========================
 # PERMANENT DELETE

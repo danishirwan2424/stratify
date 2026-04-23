@@ -128,3 +128,49 @@ exports.getStats = async (req, res) => {
     res.status(500).json({ error: "Server error" });
   }
 };
+
+
+// =========================
+// GET ALL WORKSPACES
+// =========================
+exports.getWorkspaces = async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT workspace_id, name, owner_user_id
+      FROM workspaces
+      ORDER BY workspace_id DESC
+    `);
+
+    res.json(result.rows); 
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+};
+
+
+// =========================
+// GET WORKSPACE MEMBERS
+// =========================
+exports.getWorkspaceMembers = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(`
+      SELECT 
+        u.user_id,
+        u.username,
+        u.email,
+        wm.role
+      FROM workspace_members wm
+      JOIN users u ON wm.user_id = u.user_id
+      WHERE wm.workspace_id = $1
+    `, [id]);
+
+    res.json(result.rows);
+
+  } catch (err) {
+    console.error("❌ getWorkspaceMembers error:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+};

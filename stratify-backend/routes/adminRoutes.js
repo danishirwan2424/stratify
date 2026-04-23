@@ -7,6 +7,8 @@ const {
   banUser,
   verifyUser,
   getStats,
+  getWorkspaces,
+  getWorkspaceMembers
 } = require("../controllers/AdminController");
 
 // USERS
@@ -19,6 +21,13 @@ router.post("/admin/verify", verifyUser);
 
 // ANALYTICS
 router.get("/admin/stats", getStats);
+
+// WORKSPACES
+router.get("/admin/workspaces", getWorkspaces);
+router.get("/admin/workspaces/:id/members", getWorkspaceMembers); 
+
+// WORKSPACE MEMBERS
+router.get("/admin/workspaces/:id/members", getWorkspaceMembers);
 
 router.get("/admin/users", (req, res) => {
   console.log("🔥 HIT /admin/users");

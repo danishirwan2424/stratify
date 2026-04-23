@@ -53,12 +53,14 @@ export default function SuperAdminPage() {
   const fetchWorkspaces = async () => {
     const res = await fetch("http://localhost:5000/api/admin/workspaces");
     const data = await res.json();
+    console.log("🔥 WORKSPACES FROM API:", data);
     setWorkspaces(data);
   };
 
   const fetchDashboards = async () => {
     const res = await fetch("http://localhost:8000/admin/dashboards");
     const data = await res.json();
+    console.log("🔥 DASHBOARDS FROM API:", data);
     setDashboards(data);
   };
 
@@ -132,14 +134,35 @@ return (
       </div>
 
       {/* CONTENT */}
-      <div className="flex-1 p-6 overflow-auto">
-        {activeTab === "users" && (
-          <UsersPage currentUser={currentUser} />
-        )}
-        {activeTab === "workspaces" && <WorkspacesPage />}
-        {activeTab === "dashboards" && <DashboardsPage />}
-        {activeTab === "analytics" && <AnalyticsPage />}
-      </div>
+<div className="flex-1 p-6 overflow-auto">
+
+  {activeTab === "users" && (
+    <UsersPage
+      users={users}
+      currentUser={currentUser}
+      refresh={fetchUsers}
+    />
+  )}
+
+  {activeTab === "workspaces" && (
+    <WorkspacesPage
+      workspaces={workspaces}
+      refresh={fetchWorkspaces}
+    />
+  )}
+
+  {activeTab === "dashboards" && (
+    <DashboardsPage
+      dashboards={dashboards}
+      deleteDashboard={deleteDashboard}
+    />
+  )}
+
+  {activeTab === "analytics" && (
+    <AnalyticsPage stats={stats} />
+  )}
+
+</div>
 
     </div>
   </div>
