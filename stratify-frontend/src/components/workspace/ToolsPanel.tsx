@@ -11,7 +11,6 @@ import {
 
 import { autoChartConfig, autoDetectChart } from "../../utils/chartAuto";
 
-
 type Action =
   | { action: "add_chart"; chart: any }
   | { action: "add_kpi"; metric: string };
@@ -38,98 +37,73 @@ function ToolButton({
       {icon}
       {label}
     </button>
-    
   );
 }
 
 export default function ToolsPanel({ onAction, data }: Props) {
+  const handleChartAdd = (chartType: string) => {
+    const chart =
+      chartType === "auto"
+        ? autoDetectChart(data).best
+        : autoChartConfig(chartType as any, data);
+
+    console.log(`[ToolsPanel] ${chartType} generated:`, chart);
+    console.log("[ToolsPanel] Source data:", data);
+
+    onAction({
+      action: "add_chart",
+      chart,
+    });
+  };
+
   return (
     <aside className="w-56 bg-white border-r p-3 overflow-y-auto">
-
       <h3 className="text-xs font-semibold text-gray-500 mb-3">
         Charts
       </h3>
 
-      {/* 🔥 AUTO AI */}
       <ToolButton
         icon={<Sparkles size={14} />}
         label="Auto Chart (AI)"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoDetectChart(data),
-          })
-        }
+        onClick={() => handleChartAdd("auto")}
       />
 
-      {/* 🔥 BASIC CHARTS (SMART CONFIG) */}
       <ToolButton
         icon={<BarChart2 size={14} />}
         label="Bar Chart"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoChartConfig("bar_chart", data),
-          })
-        }
+        onClick={() => handleChartAdd("bar_chart")}
       />
 
       <ToolButton
         icon={<LineChart size={14} />}
         label="Line Chart"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoChartConfig("line_chart", data),
-          })
-        }
+        onClick={() => handleChartAdd("line_chart")}
       />
 
       <ToolButton
         icon={<PieChart size={14} />}
         label="Pie Chart"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoChartConfig("pie_chart", data),
-          })
-        }
+        onClick={() => handleChartAdd("pie_chart")}
       />
 
       <ToolButton
         icon={<ScatterChart size={14} />}
         label="Scatter Chart"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoChartConfig("scatter_chart", data),
-          })
-        }
+        onClick={() => handleChartAdd("scatter_chart")}
       />
 
       <ToolButton
         icon={<Activity size={14} />}
         label="Area Chart"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoChartConfig("area_chart", data),
-          })
-        }
+        onClick={() => handleChartAdd("area_chart")}
       />
 
       <ToolButton
         icon={<Layers size={14} />}
         label="Stacked Bar"
-        onClick={() =>
-          onAction({
-            action: "add_chart",
-            chart: autoChartConfig("stacked_bar", data),
-          })
-        }
+        onClick={() => handleChartAdd("stacked_bar")}
       />
 
-      {/* 🔥 KPI */}
       <h3 className="text-xs font-semibold text-gray-500 mt-5 mb-3">
         Metrics
       </h3>
@@ -144,7 +118,6 @@ export default function ToolsPanel({ onAction, data }: Props) {
           })
         }
       />
-
     </aside>
   );
 }

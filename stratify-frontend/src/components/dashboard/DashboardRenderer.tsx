@@ -6,7 +6,7 @@ import "react-resizable/css/styles.css";
 
 import ChartRenderer from "../../components/dashboard/ChartRenderer";
 
-type Props = {
+ type Props = {
   charts: any[];
   data: any[];
   onRemove?: (index: number) => void;

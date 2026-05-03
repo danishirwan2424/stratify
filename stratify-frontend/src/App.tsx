@@ -17,7 +17,7 @@ useEffect(() => {
   if (!user.user_id) return;
 
   const interval = setInterval(() => {
-    fetch("http://localhost:5000/api/user/activity", {
+    fetch("http://localhost:5000/api/auth/user/activity", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

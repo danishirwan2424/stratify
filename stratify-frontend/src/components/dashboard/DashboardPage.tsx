@@ -252,6 +252,32 @@ function validateChart(chart: Chart, data: unknown[]): Chart {
     };
   }
 
+  // Pie chart
+  if (chart.type === "pie_chart" || chart.type === "donut_chart") {
+    return {
+      ...chart,
+      x: columns.includes(String(chart.x))
+        ? chart.x
+        : textCols[0] ?? columns[0],
+      y: numericCols.includes(String(chart.y))
+        ? chart.y
+        : numericCols[0],
+    };
+  }
+
+  // Area chart
+  if (chart.type === "area_chart") {
+    return {
+      ...chart,
+      x: columns.includes(String(chart.x))
+        ? chart.x
+        : textCols[0] ?? columns[0],
+      y: numericCols.includes(String(chart.y))
+        ? chart.y
+        : numericCols[0],
+    };
+  }
+
   // Bar chart
   if (chart.type === "bar_chart") {
     return {

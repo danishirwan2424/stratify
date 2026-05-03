@@ -1,11 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { Trash2, X, Package } from "lucide-react";
+import Swal from "sweetalert2";
 
 type DeletedItem = { id: number; name: string; deletedAt: string };
 type ToastType = "success" | "error";
 type Toast = { id: number; message: string; type: ToastType };
 
 const BASE_URL = "http://127.0.0.1:8000";
+
+const user = JSON.parse(localStorage.getItem("user") || "{}");
 
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   useEffect(() => {
@@ -67,7 +70,6 @@ export default function TrashView() {
   const [deletedItems, setDeletedItems] = useState<DeletedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
-  const [confirmDelete, setConfirmDelete] = useState<DeletedItem | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   /* ── toasts ── */
@@ -81,7 +83,7 @@ export default function TrashView() {
 
   /* ── fetch ── */
   useEffect(() => {
-    fetch(`${BASE_URL}/trash`)
+    fetch(`${BASE_URL}/trash?user_id=${user.user_id}`)
       .then((res) => {
         if (!res.ok) throw new Error();
         return res.json();
@@ -89,7 +91,7 @@ export default function TrashView() {
       .then(setDeletedItems)
       .catch(() => addToast("Failed to load trash", "error"))
       .finally(() => setLoading(false));
-  }, [addToast]);
+  }, [addToast, user.user_id]);
 
   /* ── selection ── */
   const isAllSelected = deletedItems.length > 0 && selectedItems.size === deletedItems.length;
@@ -114,47 +116,63 @@ export default function TrashView() {
   const clearSelection = () => setSelectedItems(new Set());
 
   /* ── single restore ── */
-  const handleRestore = async (item: DeletedItem) => {
-    try {
-      const res = await fetch(`${BASE_URL}/restore/${item.id}`, { method: "POST" });
-      if (!res.ok) throw new Error();
-      setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
-      setSelectedItems((prev) => {
-        const next = new Set(prev);
-        next.delete(item.id);
-        return next;
-      });
-      addToast(`Restored "${item.name}"`, "success");
-    } catch {
-      addToast(`Failed to restore "${item.name}"`, "error");
-    }
-  };
+const handleRestore = async (item: DeletedItem) => {
+  try {
+    const res = await fetch(
+      `${BASE_URL}/restore/${item.id}?user_id=${user.user_id}`,
+      { method: "POST" }
+    );
+
+    if (!res.ok) throw new Error();
+
+    setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+
+    setSelectedItems((prev) => {
+      const next = new Set(prev);
+      next.delete(item.id);
+      return next;
+    });
+
+    addToast(`Restored "${item.name}"`, "success");
+  } catch {
+    addToast(`Failed to restore "${item.name}"`, "error");
+  }
+};
 
   /* ── single delete ── */
-  const handleDeleteConfirmed = async () => {
-    if (!confirmDelete) return;
-    const item = confirmDelete;
-    setConfirmDelete(null);
-    try {
-      const res = await fetch(`${BASE_URL}/trash/${item.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
-      setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
-      setSelectedItems((prev) => {
-        const next = new Set(prev);
-        next.delete(item.id);
-        return next;
-      });
-      addToast(`Deleted "${item.name}"`, "success");
-    } catch {
-      addToast(`Failed to delete "${item.name}"`, "error");
-    }
-  };
+const handleDeleteConfirmed = async (item: DeletedItem) => {
+  const result = await Swal.fire({
+    title: "Delete permanently?",
+    text: `"${item.name}" will be removed forever and cannot be recovered.`,
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonColor: "#ef4444",
+    cancelButtonColor: "#6b7280",
+    confirmButtonText: "Yes, delete it",
+  });
 
+  if (!result.isConfirmed) return;
+
+  try {
+    const res = await fetch(
+      `${BASE_URL}/trash/${item.id}?user_id=${user.user_id}`,
+      { method: "DELETE" }
+    );
+
+    if (!res.ok) throw new Error();
+
+    setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+
+    addToast(`Deleted "${item.name}"`, "success");
+  } catch {
+    addToast(`Failed to delete "${item.name}"`, "error");
+  }
+};
   /* ── bulk restore ── */
   const handleBulkRestore = async () => {
     const ids = [...selectedItems];
     const results = await Promise.allSettled(
-      ids.map((id) => fetch(`${BASE_URL}/restore/${id}`, { method: "POST" }))
+      ids.map((id) => fetch(`${BASE_URL}/restore/${id}?user_id=${user.user_id}`, { method: "POST" }))
     );
     const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
     if (succeeded.length > 0) {
@@ -172,31 +190,42 @@ export default function TrashView() {
   };
 
   /* ── bulk delete ── */
-  const handleBulkDelete = async () => {
-    const ids = [...selectedItems];
-    const results = await Promise.allSettled(
-      ids.map((id) => fetch(`${BASE_URL}/trash/${id}`, { method: "DELETE" }))
-    );
-    const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
-    if (succeeded.length > 0) {
-      setDeletedItems((prev) => prev.filter((i) => !succeeded.includes(i.id)));
-      setSelectedItems((prev) => {
-        const next = new Set(prev);
-        succeeded.forEach((id) => next.delete(id));
-        return next;
-      });
-      addToast(`Deleted ${succeeded.length} item${succeeded.length > 1 ? "s" : ""} forever`, "success");
-    }
-    if (succeeded.length < ids.length) {
-      addToast(`${ids.length - succeeded.length} item(s) failed to delete`, "error");
-    }
-  };
+const handleBulkDelete = async () => {
+  const result = await Swal.fire({
+    title: "Delete selected items?",
+    text: `${selectedItems.size} item(s) will be permanently deleted.`,
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonColor: "#ef4444",
+    confirmButtonText: "Yes, delete them",
+  });
+
+  if (!result.isConfirmed) return;
+
+  const ids = [...selectedItems];
+
+  const results = await Promise.allSettled(
+    ids.map((id) =>
+      fetch(`${BASE_URL}/trash/${id}?user_id=${user.user_id}`, {
+        method: "DELETE",
+      })
+    )
+  );
+
+  const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
+
+  if (succeeded.length > 0) {
+    setDeletedItems((prev) => prev.filter((i) => !succeeded.includes(i.id)));
+    setSelectedItems(new Set());
+    addToast(`Deleted ${succeeded.length} item(s) forever`, "success");
+  }
+};
 
   /* ── restore all ── */
   const handleRestoreAll = async () => {
     const all = [...deletedItems];
     const results = await Promise.allSettled(
-      all.map((item) => fetch(`${BASE_URL}/restore/${item.id}`, { method: "POST" }))
+      all.map((item) => fetch(`${BASE_URL}/restore/${item.id}?user_id=${user.user_id}`, { method: "POST" }))
     );
     const succeeded = all.filter((_, i) => results[i].status === "fulfilled");
     if (succeeded.length > 0) {
@@ -217,15 +246,6 @@ export default function TrashView() {
           <ToastItem key={t.id} toast={t} onDismiss={dismissToast} />
         ))}
       </div>
-
-      {/* confirm dialog */}
-      {confirmDelete && (
-        <ConfirmDialog
-          itemName={confirmDelete.name}
-          onConfirm={handleDeleteConfirmed}
-          onCancel={() => setConfirmDelete(null)}
-        />
-      )}
 
       <div className="p-4">
         {/* header */}
@@ -282,7 +302,7 @@ export default function TrashView() {
                 Restore
               </button>
               <button
-                onClick={handleBulkDelete}
+               onClick={handleBulkDelete}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
               >
                 Delete forever

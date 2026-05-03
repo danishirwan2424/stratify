@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AdminSidebar from "../components/admin/AdminSidebar";
 import UsersPage from "./admin/UsersPage";
 import WorkspacesPage from "./admin/WorkspacesPage";
@@ -23,11 +23,10 @@ type Dashboard = {
   title: string;
 };
 
-export default function SuperAdminPage() {
-  const [activeTab, setActiveTab] = useState<
-    "users" | "workspaces" | "dashboards" | "analytics"
-  >("users");
+type Tab = "users" | "workspaces" | "dashboards" | "analytics";
 
+export default function SuperAdminPage() {
+  const [activeTab, setActiveTab] = useState<Tab>("users");
   const [users, setUsers] = useState<User[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
@@ -35,73 +34,53 @@ export default function SuperAdminPage() {
 
   const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
 
-  // 🔐 PROTECT PAGE
   if (currentUser.role !== "superadmin") {
     return <p className="text-red-500 p-6">Access Denied</p>;
   }
 
-  // =========================
-  // FETCH FUNCTIONS
-  // =========================
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     const res = await fetch("http://localhost:5000/api/admin/users");
     const data = await res.json();
     setUsers(data);
-  };
+  }, []);
 
-  const fetchWorkspaces = async () => {
+  const fetchWorkspaces = useCallback(async () => {
     const res = await fetch("http://localhost:5000/api/admin/workspaces");
     const data = await res.json();
-    console.log("🔥 WORKSPACES FROM API:", data);
     setWorkspaces(data);
-  };
+  }, []);
 
-  const fetchDashboards = async () => {
+  const fetchDashboards = useCallback(async () => {
     const res = await fetch("http://localhost:8000/admin/dashboards");
     const data = await res.json();
-    console.log("🔥 DASHBOARDS FROM API:", data);
     setDashboards(data);
-  };
+  }, []);
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     const res = await fetch("http://localhost:5000/api/admin/stats");
     const data = await res.json();
     setStats(data);
-  };
+  }, []);
 
-  // =========================
-  // ACTIONS
-  // =========================
-
-  const promote = async (userId: number) => {
+  const promote = useCallback(async (userId: number) => {
     await fetch("http://localhost:5000/api/admin/promote", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         user_id: userId,
         admin_user_id: currentUser.user_id,
       }),
     });
-
     fetchUsers();
-  };
+  }, [fetchUsers]);
 
-  const deleteDashboard = async (id: number) => {
+  const deleteDashboard = useCallback(async (id: number) => {
     if (!confirm("Delete this dashboard?")) return;
-
     await fetch(`http://localhost:8000/admin/delete-dashboard/${id}`, {
       method: "DELETE",
     });
-
     fetchDashboards();
-  };
-
-  // =========================
-  // LOAD DATA BASED ON TAB
-  // =========================
+  }, [fetchDashboards]);
 
   useEffect(() => {
     if (activeTab === "users") fetchUsers();
@@ -110,61 +89,44 @@ export default function SuperAdminPage() {
     if (activeTab === "analytics") fetchStats();
   }, [activeTab]);
 
-  // =========================
-  // UI
-  // =========================
-
-return (
-  <div className="h-screen flex flex-col bg-gray-100">
-
-    {/* TOPBAR (FULL WIDTH) */}
-    <div className="bg-white border-b">
-      <TopBar />
-    </div>
-
-    {/* BELOW TOPBAR */}
-    <div className="flex flex-1 overflow-hidden">
-
-      {/* SIDEBAR */}
-      <div className="w-64 bg-white border-r p-4">
-        <AdminSidebar
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-        />
+  return (
+    <div className="h-screen flex flex-col bg-gray-100">
+      <div className="bg-white border-b">
+        <TopBar />
       </div>
 
-      {/* CONTENT */}
-<div className="flex-1 p-6 overflow-auto">
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-64 bg-white border-r p-4">
+          <AdminSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+        </div>
 
-  {activeTab === "users" && (
-    <UsersPage
-      users={users}
-      currentUser={currentUser}
-      refresh={fetchUsers}
-    />
-  )}
+        <div className="flex-1 p-6 overflow-auto">
+          {activeTab === "users" && (
+            <UsersPage
+              users={users}
+              currentUser={currentUser}
+              refresh={fetchUsers}
+              promote={promote}
+            />
+          )}
 
-  {activeTab === "workspaces" && (
-    <WorkspacesPage
-      workspaces={workspaces}
-      refresh={fetchWorkspaces}
-    />
-  )}
+          {activeTab === "workspaces" && (
+            <WorkspacesPage
+              workspaces={workspaces}
+              refresh={fetchWorkspaces}
+            />
+          )}
 
-  {activeTab === "dashboards" && (
-    <DashboardsPage
-      dashboards={dashboards}
-      deleteDashboard={deleteDashboard}
-    />
-  )}
+          {activeTab === "dashboards" && (
+            <DashboardsPage
+              dashboards={dashboards}
+              deleteDashboard={deleteDashboard}
+            />
+          )}
 
-  {activeTab === "analytics" && (
-    <AnalyticsPage stats={stats} />
-  )}
-
-</div>
-
+          {activeTab === "analytics" && <AnalyticsPage stats={stats} />}
+        </div>
+      </div>
     </div>
-  </div>
-);
+  );
 }

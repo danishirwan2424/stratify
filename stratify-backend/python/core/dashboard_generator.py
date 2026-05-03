@@ -1,131 +1,196 @@
+from __future__ import annotations
+from typing import Any
+
+from python.core.chart_recommender import ChartRecommender
+
+
+PALETTE = [
+    "#6366F1",
+    "#06B6D4",
+    "#10B981",
+    "#F59E0B",
+    "#EF4444",
+    "#8B5CF6",
+    "#F97316",
+    "#14B8A6",
+]
+
+FONT_FAMILY = "'DM Sans', 'Segoe UI', sans-serif"
+
+
+def _build_kpi(metric: str, title: str) -> dict:
+    return {
+        "type": "kpi_card",
+        "metric": metric,
+        "title": title,
+        "style": {
+            "icon": "trending_up",
+            "color": PALETTE[0],
+            "background": "rgba(99,102,241,0.12)",
+            "border": f"1px solid {PALETTE[0]}40",
+        },
+        "priority": 1,
+    }
+
+
 class DashboardGenerator:
 
     @staticmethod
-    def detect_groups(columns):
-        return {
-            "economic": [c for c in columns if c.startswith("E")],
-            "political": [c for c in columns if c.startswith("P")],
-            "conflict": [c for c in columns if c.startswith("C")],
-            "social": [c for c in columns if c.startswith("S")],
-            "external": [c for c in columns if c.startswith("X")],
-        }
+    def _apply_chart_style(chart: dict) -> dict:
+        """
+        Inject visual defaults / styling metadata into charts.
+        """
+        chart.setdefault("style", {})
+
+        chart["style"].update({
+            "palette": PALETTE,
+            "font_family": FONT_FAMILY,
+            "background": "#1A1D2E",
+            "border": "rgba(255,255,255,0.08)",
+        })
+
+        return chart
 
     @staticmethod
-    def generate(schema: dict, dashboard_type: str):
+    def _prioritize_charts(charts: list[dict], dashboard_type: str) -> list[dict]:
+        """
+        Adjust chart priority dynamically based on dashboard type.
+        """
 
-        time_cols = schema.get("time", [])
+        strategic_order = {
+            "kpi_card": 1,
+            "line_chart": 2,
+            "area_chart": 3,
+            "bar_chart": 4,
+            "pie_chart": 5,
+            "scatter_chart": 6,
+            "stacked_bar_chart": 7,
+        }
+
+        operational_order = {
+            "kpi_card": 1,
+            "bar_chart": 2,
+            "stacked_bar_chart": 3,
+            "line_chart": 4,
+            "pie_chart": 5,
+            "scatter_chart": 6,
+            "area_chart": 7,
+        }
+
+        analytical_order = {
+            "scatter_chart": 1,
+            "heatmap": 2,
+            "bar_chart": 3,
+            "line_chart": 4,
+            "area_chart": 5,
+            "pie_chart": 6,
+            "stacked_bar_chart": 7,
+        }
+
+        priority_map = strategic_order
+
+        if dashboard_type == "operational":
+            priority_map = operational_order
+        elif dashboard_type == "analytical":
+            priority_map = analytical_order
+
+        for chart in charts:
+            chart["priority"] = priority_map.get(chart["type"], 999)
+
+        return sorted(charts, key=lambda c: c["priority"])
+
+    @staticmethod
+    def generate(
+        df,
+        schema: dict,
+        profile: dict,
+        dashboard_type: str
+    ) -> dict:
+
         metrics = schema.get("metric", [])
-        categories = schema.get("category", [])
         priority_metric = schema.get("priority_metric")
 
-        charts = []
-        insights = []
-
-        # =========================
-        # 🔥 SAFETY
-        # =========================
         if not metrics:
             return {
                 "dashboard_type": dashboard_type,
                 "charts": [],
-                "insights": []
+                "insights": [],
             }
 
         main_metric = priority_metric or metrics[0]
-        main_time = time_cols[0] if time_cols else None
-        main_category = categories[0] if categories else None
 
-        # =========================
-        # 🧠 DETECT GROUPS
-        # =========================
-        groups = DashboardGenerator.detect_groups(metrics)
+        charts: list[dict[str, Any]] = []
+        insights: list[str] = []
 
-        # =========================
-        # 🎯 KPI (ALWAYS INCLUDE)
-        # =========================
-        charts.append({
-            "type": "kpi_card",
-            "metric": main_metric,
-            "title": f"Total {main_metric}"
-        })
+        # -------------------------
+        # KPI ALWAYS FIRST
+        # -------------------------
+        charts.append(
+            _build_kpi(main_metric, f"Total {main_metric}")
+        )
 
-        # =========================
-        # 📈 TREND (IF TIME EXISTS)
-        # =========================
-        if main_time:
-            charts.append({
-                "type": "line_chart",
-                "x": main_time,
-                "y": main_metric,
-                "title": f"{main_metric} Over Time"
-            })
+        # -------------------------
+        # CHART RECOMMENDATIONS
+        # -------------------------
+        recommended = ChartRecommender.recommend(df)
 
-            insights.append(f"{main_metric} should be analyzed over time to detect trends")
+        for chart in recommended:
+            charts.append(
+                DashboardGenerator._apply_chart_style(chart)
+            )
 
-        # =========================
-        # 🏆 CATEGORY RANKING
-        # =========================
-        if main_category:
-            charts.append({
-                "type": "bar_chart",
-                "x": main_category,
-                "y": main_metric,
-                "title": f"{main_metric} by {main_category}"
-            })
-
-            charts.append({
-                "type": "pie_chart",
-                "category": main_category,
-                "value": main_metric,
-                "title": f"{main_metric} Distribution"
-            })
-
-            insights.append(f"{main_category} comparison reveals high-performing and low-performing entities")
-
-        # =========================
-        # 🔥 MULTI-METRIC ANALYSIS
-        # =========================
-        if len(metrics) >= 2:
-            charts.append({
-                "type": "scatter_chart",
-                "x": metrics[0],
-                "y": metrics[1],
-                "title": f"{metrics[0]} vs {metrics[1]}"
-            })
-
-            insights.append(f"Relationship between {metrics[0]} and {metrics[1]} can reveal correlations")
-
-        # =========================
-        # 🧠 GROUP ANALYSIS (E, P, C, S, X)
-        # =========================
-        for group_name, cols in groups.items():
-            if len(cols) >= 2 and main_category:
-                charts.append({
-                    "type": "bar_chart",
-                    "x": main_category,
-                    "y": cols[0],
-                    "title": f"{group_name.capitalize()} Analysis ({cols[0]})"
-                })
-
-                insights.append(f"{group_name.capitalize()} indicators impact overall performance")
-
-        # =========================
-        # 📊 DASHBOARD TYPE LOGIC
-        # =========================
+        # -------------------------
+        # DASHBOARD TYPE SPECIALIZATION
+        # -------------------------
         if dashboard_type == "strategic":
-            insights.append("This dashboard focuses on high-level KPIs and long-term trends")
+            insights.append(
+                "Strategic dashboard emphasizes executive KPIs and long-term trends."
+            )
 
         elif dashboard_type == "operational":
-            insights.append("This dashboard focuses on daily monitoring and performance tracking")
+            charts.append({
+                "type": "table",
+                "title": "Operational Data Table",
+                "subtitle": "Granular operational records",
+                "priority": 99,
+            })
+
+            insights.append(
+                "Operational dashboard includes row-level monitoring and detailed records."
+            )
 
         elif dashboard_type == "analytical":
-            insights.append("This dashboard explores relationships and deep data insights")
+            if len(metrics) >= 3:
+                charts.append({
+                    "type": "heatmap",
+                    "metrics": metrics[:5],
+                    "title": "Metric Correlation Heatmap",
+                    "style": {
+                        "colorScale": ["#1e1e2e", PALETTE[0], PALETTE[2]],
+                    },
+                })
 
-        # =========================
-        # 🔥 FINAL OUTPUT
-        # =========================
+            insights.append(
+                "Analytical dashboard emphasizes exploratory and correlation-based analysis."
+            )
+
+        # -------------------------
+        # PRIORITIZE CHARTS
+        # -------------------------
+        charts = DashboardGenerator._prioritize_charts(
+            charts,
+            dashboard_type
+        )
+
         return {
             "dashboard_type": dashboard_type,
+            "theme": {
+                "palette": PALETTE,
+                "font_family": FONT_FAMILY,
+                "background": "#0F1117",
+                "surface": "#1A1D2E",
+                "border": "rgba(255,255,255,0.08)",
+            },
             "charts": charts,
-            "insights": insights
+            "insights": insights,
         }

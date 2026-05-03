@@ -1,90 +1,48 @@
-import {
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  ScatterChart,
-  Scatter,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import BarRenderer from "./charts/BarRenderer";
+import PieRenderer from "./charts/PieRenderer";
+import HeatmapRenderer from "./charts/HeatmapRenderer";
+import AdvancedRenderer from "./charts/AdvancedRenderer";
 
-type Props = {
-  chart: any;
-  data: any[];
-};
+import { EmptyState } from "./charts/ChartShared";
 
+import type { ChartProps } from "./ChartShared";
 
+export default function ChartRenderer({ chart, data }: ChartProps) {
+  if (!chart || !data) return null;
 
-export default function ChartRenderer({ chart, data }: Props) {
-  if (!chart) return null;
+  if (chart.rendererCompatible === false) {
+    return (
+      <div className="flex items-center justify-center h-[260px] text-xs text-amber-500 bg-amber-50 rounded-xl border border-amber-200 px-4 text-center">
+        ⚠️ Chart type <strong className="mx-1">{chart.type}</strong> is not
+        supported by this renderer.
+      </div>
+    );
+  }
 
-  // 🔥 SINGLE STANDARD FORMAT
-  const { type, x, y } = chart;
-
-  const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444"];
-
-  switch (type) {
+  switch (chart.type) {
     case "bar_chart":
-      return (
-        <ResponsiveContainer width="100%" height={250}>
-          <BarChart data={data}>
-            <XAxis dataKey={x} />
-            <YAxis />
-            <Tooltip />
-            <Bar dataKey={y} />
-          </BarChart>
-        </ResponsiveContainer>
-      );
-
+    case "grouped_bar":
+    case "stacked_bar":
     case "line_chart":
-      return (
-        <ResponsiveContainer width="100%" height={250}>
-          <LineChart data={data}>
-            <XAxis dataKey={x} />
-            <YAxis />
-            <Tooltip />
-            <Line dataKey={y} />
-          </LineChart>
-        </ResponsiveContainer>
-      );
+    case "area_chart":
+    case "scatter_chart":
+    case "bubble_chart":
+      return <BarRenderer chart={chart} data={data} />;
 
     case "pie_chart":
-      return (
-        <ResponsiveContainer width="100%" height={250}>
-          <PieChart>
-            <Pie data={data} dataKey={y} nameKey={x}>
-              {data.map((_, i) => (
-                <Cell key={i} fill={COLORS[i % COLORS.length]} />
-              ))}
-            </Pie>
-            <Tooltip />
-          </PieChart>
-        </ResponsiveContainer>
-      );
+    case "donut_chart":
+    case "treemap":
+      return <PieRenderer chart={chart} data={data} />;
 
-    case "scatter_chart":
-      return (
-        <ResponsiveContainer width="100%" height={250}>
-          <ScatterChart>
-            <XAxis dataKey={x} />
-            <YAxis dataKey={y} />
-            <Tooltip />
-            <Scatter data={data} />
-          </ScatterChart>
-        </ResponsiveContainer>
-      );
+    case "heatmap":
+      return <HeatmapRenderer chart={chart} data={data} />;
+
+    case "histogram":
+    case "box_plot":
+    case "waterfall_chart":
+      return <AdvancedRenderer chart={chart} data={data} />;
 
     default:
-      return (
-        <div className="text-xs text-gray-400">
-          Unsupported chart type: {type}
-        </div>
-      );
+      return <EmptyState message={`Unsupported chart type: ${chart.type}`} />;
   }
 }
