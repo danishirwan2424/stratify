@@ -1,14 +1,24 @@
 import {
-  BarChart, Bar,
-  LineChart, Line,
-  AreaChart, Area,
-  ScatterChart, Scatter,
-  XAxis, YAxis, ZAxis,
-  Tooltip, Legend, CartesianGrid,
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  AreaChart,
+  Area,
+  ScatterChart,
+  Scatter,
+  XAxis,
+  YAxis,
+  ZAxis,
+  Tooltip,
+  Legend,
+  CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
 
-import type { ChartProps } from "./ChartShared";
+import type { ChartProps } from "../types/dashboard.types";
+
+import { groupByCategory } from "../../../utils/chartDataTransform";
 
 import {
   COLORS,
@@ -25,76 +35,122 @@ export default function BarRenderer({ chart, data }: ChartProps) {
   const y2 = chart.y2;
   const z = chart.z;
 
-  switch (chart.type) {
+  const isCategorical = typeof data?.[0]?.[x] === "string";
+const processedData =
+  isCategorical && chart.type !== "stacked_bar"
+    ? groupByCategory(data, x, y, "avg")
+    : data;
+  console.log("STACKED CONFIG:", {
+  x,
+  y,
+  y2,
+  sample: data[0],
+});
+  
 
-    /* ── Bar chart ───────────────────────────────────────────────── */
+  switch (chart.type) {
+    /* ───────────────── BAR CHART ───────────────── */
     case "bar_chart":
       return (
         <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={data} margin={chartMargin}>
+          <BarChart data={processedData}>
             <CartesianGrid {...gridProps} />
             <XAxis dataKey={x} {...commonAxisStyle} />
             <YAxis {...commonAxisStyle} />
             <Tooltip content={<PremiumTooltip />} />
-            <Bar dataKey={y} fill={COLORS[0]} radius={[6, 6, 0, 0]} maxBarSize={48} />
+            <Bar
+              dataKey={y}
+              fill={COLORS[0]}
+              radius={[6, 6, 0, 0]}
+              maxBarSize={48}
+            />
           </BarChart>
         </ResponsiveContainer>
       );
 
-    /* ── Grouped bar ─────────────────────────────────────────────── */
+    /* ───────────────── GROUPED BAR ───────────────── */
     case "grouped_bar":
       return (
         <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={data} margin={chartMargin}>
+          <BarChart data={processedData}>
             <CartesianGrid {...gridProps} />
             <XAxis dataKey={x} {...commonAxisStyle} />
             <YAxis {...commonAxisStyle} />
             <Tooltip content={<PremiumTooltip />} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey={y} fill={COLORS[0]} radius={[4, 4, 0, 0]} maxBarSize={32} />
+
+            <Bar
+              dataKey={y}
+              fill={COLORS[0]}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={32}
+            />
+
             {y2 && (
-              <Bar dataKey={y2} fill={COLORS[1]} radius={[4, 4, 0, 0]} maxBarSize={32} />
+              <Bar
+                dataKey={y2}
+                fill={COLORS[1]}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={32}
+              />
             )}
           </BarChart>
         </ResponsiveContainer>
       );
 
-    /* ── Stacked bar ─────────────────────────────────────────────── */
-    case "stacked_bar": {
-      const metrics = [y, y2].filter(Boolean) as string[];
-      return (
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={data} margin={chartMargin}>
-            <CartesianGrid {...gridProps} />
-            <XAxis dataKey={x} {...commonAxisStyle} />
-            <YAxis {...commonAxisStyle} />
-            <Tooltip content={<PremiumTooltip />} />
-            <Legend wrapperStyle={{ fontSize: 11 }} />
-            {metrics.map((metric, i) => (
-              <Bar
-                key={metric}
-                dataKey={metric}
-                stackId="stack"
-                fill={COLORS[i % COLORS.length]}
-                radius={i === metrics.length - 1 ? [6, 6, 0, 0] : [0, 0, 0, 0]}
-                maxBarSize={48}
-              />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
-      );
-    }
+    /* ───────────────── STACKED BAR ───────────────── */
+case "stacked_bar": {
+  const metrics = [y, y2].filter(Boolean) as string[];
 
-    /* ── Line chart ──────────────────────────────────────────────── */
+  const normalizedData = data.map((row) => {
+    const obj: any = { ...row };
+
+    metrics.forEach((metric) => {
+      obj[metric] = Number(row[metric]);
+
+      if (isNaN(obj[metric])) {
+        obj[metric] = 0;
+      }
+    });
+
+    return obj;
+  });
+
+  console.log("STACKED normalized:", normalizedData.slice(0, 3));
+
+  return (
+    <ResponsiveContainer width="100%" height={260}>
+      <BarChart data={normalizedData} margin={chartMargin}>
+        <CartesianGrid {...gridProps} />
+        <XAxis dataKey={x} {...commonAxisStyle} />
+        <YAxis {...commonAxisStyle} />
+        <Tooltip content={<PremiumTooltip />} />
+        <Legend />
+
+        {metrics.map((metric, i) => (
+          <Bar
+            key={metric}
+            dataKey={metric}
+            stackId="a"
+            fill={COLORS[i % COLORS.length]}
+          />
+        ))}
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+    /* ───────────────── LINE CHART ───────────────── */
     case "line_chart":
       return (
         <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={data} margin={chartMargin}>
+          <LineChart data={processedData} margin={chartMargin}>
             <CartesianGrid {...gridProps} />
             <XAxis dataKey={x} {...commonAxisStyle} />
             <YAxis {...commonAxisStyle} />
             <Tooltip content={<PremiumTooltip />} />
             {y2 && <Legend wrapperStyle={{ fontSize: 11 }} />}
+
             <Line
               type="monotone"
               dataKey={y}
@@ -103,6 +159,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
               dot={{ r: 3, fill: COLORS[0] }}
               activeDot={{ r: 5 }}
             />
+
             {y2 && (
               <Line
                 type="monotone"
@@ -117,26 +174,29 @@ export default function BarRenderer({ chart, data }: ChartProps) {
         </ResponsiveContainer>
       );
 
-    /* ── Area chart ──────────────────────────────────────────────── */
+    /* ───────────────── AREA CHART ───────────────── */
     case "area_chart":
       return (
         <ResponsiveContainer width="100%" height={260}>
-          <AreaChart data={data} margin={chartMargin}>
+          <AreaChart data={processedData} margin={chartMargin}>
             <defs>
               <linearGradient id="areaFill0" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={COLORS[0]} stopOpacity={0.35} />
                 <stop offset="95%" stopColor={COLORS[0]} stopOpacity={0.03} />
               </linearGradient>
+
               <linearGradient id="areaFill1" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={COLORS[1]} stopOpacity={0.3} />
                 <stop offset="95%" stopColor={COLORS[1]} stopOpacity={0.03} />
               </linearGradient>
             </defs>
+
             <CartesianGrid {...gridProps} />
             <XAxis dataKey={x} {...commonAxisStyle} />
             <YAxis {...commonAxisStyle} />
             <Tooltip content={<PremiumTooltip />} />
             {y2 && <Legend wrapperStyle={{ fontSize: 11 }} />}
+
             <Area
               type="monotone"
               dataKey={y}
@@ -144,6 +204,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
               strokeWidth={2.5}
               fill="url(#areaFill0)"
             />
+
             {y2 && (
               <Area
                 type="monotone"
@@ -157,7 +218,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
         </ResponsiveContainer>
       );
 
-    /* ── Scatter chart ───────────────────────────────────────────── */
+    /* ───────────────── SCATTER CHART ───────────────── */
     case "scatter_chart":
       return (
         <ResponsiveContainer width="100%" height={260}>
@@ -165,13 +226,13 @@ export default function BarRenderer({ chart, data }: ChartProps) {
             <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
             <XAxis dataKey={x} name={x} {...commonAxisStyle} />
             <YAxis dataKey={y} name={y} {...commonAxisStyle} />
-            <Tooltip content={<PremiumTooltip />} cursor={{ strokeDasharray: "3 3" }} />
-            <Scatter data={data} fill={COLORS[0]} fillOpacity={0.75} />
+            <Tooltip content={<PremiumTooltip />} />
+            <Scatter data={processedData} fill={COLORS[0]} fillOpacity={0.75} />
           </ScatterChart>
         </ResponsiveContainer>
       );
 
-    /* ── Bubble chart ────────────────────────────────────────────── */
+    /* ───────────────── BUBBLE CHART ───────────────── */
     case "bubble_chart":
       return (
         <ResponsiveContainer width="100%" height={260}>
@@ -179,14 +240,18 @@ export default function BarRenderer({ chart, data }: ChartProps) {
             <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
             <XAxis dataKey={x} name={x} {...commonAxisStyle} />
             <YAxis dataKey={y} name={y} {...commonAxisStyle} />
-            <ZAxis dataKey={z ?? y} range={[40, 400]} name={z ?? y} />
-            <Tooltip content={<PremiumTooltip />} cursor={{ strokeDasharray: "3 3" }} />
-            <Scatter data={data} fill={COLORS[0]} fillOpacity={0.6} />
+            <ZAxis dataKey={z ?? y} range={[40, 400]} />
+            <Tooltip content={<PremiumTooltip />} />
+            <Scatter data={processedData} fill={COLORS[0]} fillOpacity={0.6} />
           </ScatterChart>
         </ResponsiveContainer>
       );
 
     default:
-      return <EmptyState message={`BarRenderer: unknown type "${chart.type}"`} />;
+      return (
+        <EmptyState
+          message={`BarRenderer: unknown type "${chart.type}"`}
+        />
+      );
   }
 }

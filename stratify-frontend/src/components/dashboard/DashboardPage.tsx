@@ -6,6 +6,7 @@ import ChatbotPanel from "../../components/ai/ChatBotPanel";
 import ToolsPanel from "../../components/workspace/ToolsPanel";
 import DataTable from "../../components/dashboard/DataTable";
 import { AlertCircle, BarChart2, Check, Loader2, Pencil, Save, Table2 } from "lucide-react";
+import { validateChartConfig } from "./validators/chartValidator";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -296,6 +297,23 @@ function validateChart(chart: Chart, data: unknown[]): Chart {
     };
   }
 
+  if (chart.type === "stacked_bar") {
+  return {
+    ...chart,
+    x: columns.includes(String(chart.x))
+      ? chart.x
+      : textCols[0] ?? columns[0],
+
+    y: numericCols.includes(String(chart.y))
+      ? chart.y
+      : numericCols[0],
+
+    y2: numericCols.includes(String(chart.y2))
+      ? chart.y2
+      : numericCols[1] ?? numericCols[0],
+  };
+}
+
   // Unknown type → convert to bar chart
   return {
     type: "bar_chart",
@@ -462,7 +480,10 @@ export default function DashboardPage() {
 
       switch (action.action) {
         case "add_chart": {
-          const fixedChart = validateChart(action.chart, prev.data as unknown[]);
+          const fixedChart = validateChartConfig(
+  action.chart,
+  prev.data as any[]
+);
           return { ...prev, charts: [...prev.charts, fixedChart] };
         }
 

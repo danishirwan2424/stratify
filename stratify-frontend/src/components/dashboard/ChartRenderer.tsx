@@ -5,16 +5,28 @@ import AdvancedRenderer from "./charts/AdvancedRenderer";
 
 import { EmptyState } from "./charts/ChartShared";
 
-import type { ChartProps } from "./ChartShared";
+import type {
+  ChartConfig,
+  DashboardDataRow,
+} from "./types/dashboard.types";
 
-export default function ChartRenderer({ chart, data }: ChartProps) {
+type Props = {
+  chart: ChartConfig;
+  data: DashboardDataRow[];
+};
+
+export default function ChartRenderer({
+  chart,
+  data,
+}: Props) {
   if (!chart || !data) return null;
 
   if (chart.rendererCompatible === false) {
     return (
       <div className="flex items-center justify-center h-[260px] text-xs text-amber-500 bg-amber-50 rounded-xl border border-amber-200 px-4 text-center">
-        ⚠️ Chart type <strong className="mx-1">{chart.type}</strong> is not
-        supported by this renderer.
+        ⚠️ Chart type{" "}
+        <strong className="mx-1">{chart.type}</strong>
+        is not supported by this renderer.
       </div>
     );
   }
@@ -43,6 +55,10 @@ export default function ChartRenderer({ chart, data }: ChartProps) {
       return <AdvancedRenderer chart={chart} data={data} />;
 
     default:
-      return <EmptyState message={`Unsupported chart type: ${chart.type}`} />;
+      return (
+        <EmptyState
+          message={`Unsupported chart type: ${chart.type}`}
+        />
+      );
   }
 }

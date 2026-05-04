@@ -11,13 +11,14 @@ import {
 
 import { autoChartConfig, autoDetectChart } from "../../utils/chartAuto";
 
-type Action =
-  | { action: "add_chart"; chart: any }
-  | { action: "add_kpi"; metric: string };
+import type {
+  DashboardAction,
+  DashboardDataRow,
+} from "../../components/dashboard/types/dashboard.types";
 
 type Props = {
-  onAction: (action: Action) => void;
-  data: any[];
+  onAction: (action: DashboardAction) => void;
+  data: DashboardDataRow[];
 };
 
 function ToolButton({
@@ -40,15 +41,17 @@ function ToolButton({
   );
 }
 
-export default function ToolsPanel({ onAction, data }: Props) {
+export default function ToolsPanel({
+  onAction,
+  data,
+}: Props) {
   const handleChartAdd = (chartType: string) => {
     const chart =
       chartType === "auto"
         ? autoDetectChart(data).best
         : autoChartConfig(chartType as any, data);
 
-    console.log(`[ToolsPanel] ${chartType} generated:`, chart);
-    console.log("[ToolsPanel] Source data:", data);
+    console.log(`[ToolsPanel] ${chartType}:`, chart);
 
     onAction({
       action: "add_chart",

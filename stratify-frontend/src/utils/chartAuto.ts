@@ -28,6 +28,7 @@ export type ColumnKind = "numeric" | "categorical" | "time" | "id" | "boolean" |
 
 export type DistributionShape = "normal" | "skewed_right" | "skewed_left" | "uniform" | "bimodal" | "unknown";
 
+
 export interface ColumnMeta {
   key: string;
   normalizedKey: string;
@@ -673,8 +674,22 @@ export function autoChartConfig(
     case "histogram":
       return { ...base, x: numeric[0], title: `${numeric[0]} Distribution` };
 
-    case "stacked_bar":
-      return { ...base, x, y: numeric[0], y2: numeric[1], title: "Stacked Comparison" };
+case "stacked_bar": {
+  const stackableMetrics = numeric.filter(
+    (col) =>
+      !["total", "overall", "score", "sum", "year", "rank"].includes(
+        col.toLowerCase()
+      )
+  );
+
+  return {
+    ...base,
+    x: categorical.find((c) => c !== "Rank") || categorical[0],
+    y: stackableMetrics[0],
+    y2: stackableMetrics[1],
+    title: "Stacked Comparison",
+  };
+}
 
     case "heatmap":
       return { ...base, x: categorical[0], y: categorical[1], value: numeric[0], title: `${numeric[0]} Heatmap` };
