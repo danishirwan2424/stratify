@@ -1,3 +1,233 @@
+# main.py
+# This file is the central backend API
+# for the Stratify system.
+#
+# It handles:
+# - File uploads
+# - Dataset processing
+# - Dashboard generation
+# - Database storage
+# - Chart recommendations
+# - AI-powered queries
+# - Dashboard CRUD operations
+# - Admin actions
+#
+# ------------------------------------------------
+# IMPORTS & CONFIGURATION
+# ------------------------------------------------
+# Loads required libraries:
+# - FastAPI (API framework)
+# - Pandas / NumPy (data processing)
+# - PostgreSQL (database connection)
+# - OpenAI client (DashScope AI API)
+# - Core system modules
+#   (Parser, Profiler, Dashboard Generator, etc.)
+#
+# Loads environment variables:
+# - API key
+# - Database credentials
+#
+# Creates OpenAI client.
+# Creates FastAPI app.
+# Configures CORS
+# for frontend access.
+
+
+# ------------------------------------------------
+# DATABASE HELPERS
+# ------------------------------------------------
+# get_db_connection()
+# Creates PostgreSQL connection.
+
+# clean_dataframe(df)
+# Removes unwanted unnamed columns
+# and converts NaN → None.
+
+# sanitize_records(records)
+# Cleans row data before JSON storage.
+
+
+# ------------------------------------------------
+# FILE PROCESSING ENGINE
+# ------------------------------------------------
+# process_upload(...)
+#
+# Main dataset processing workflow.
+#
+# Flow:
+# Upload file
+# → Save Excel/CSV
+# → Read dataset
+# → Clean dataframe
+# → Parse schema
+# → Profile data
+# → Generate dashboard
+# → Recommend charts
+# → Save dataset metadata
+# → Save columns
+# → Save dashboard
+# → Return dashboard result
+
+
+# ------------------------------------------------
+# ROOT ROUTE
+# ------------------------------------------------
+# GET /
+# Health check.
+#
+# Returns:
+# "Stratify API running"
+
+
+# ------------------------------------------------
+# DASHBOARD UPLOAD ROUTES
+# ------------------------------------------------
+# POST /upload-strategic
+# Creates strategic dashboard.
+
+# POST /upload-operational
+# Creates operational dashboard.
+
+# POST /upload-analytical
+# Creates analytical dashboard.
+
+# All use process_upload().
+
+
+# ------------------------------------------------
+# DASHBOARD CRUD ROUTES
+# ------------------------------------------------
+
+# GET /dashboards
+# Get all dashboards
+# for a user.
+
+# GET /dashboards/{dashboard_id}
+# Get single dashboard.
+
+# PUT /dashboards/{dashboard_id}
+# Update dashboard title/layout.
+
+# DELETE /dashboards/{dashboard_id}
+# Delete dashboard + dataset + file.
+
+# POST /restore/{dashboard_id}
+# Restore deleted dashboard.
+
+# GET /trash
+# View soft-deleted dashboards.
+
+# DELETE /trash/{dashboard_id}
+# Permanently delete from trash.
+
+
+# ------------------------------------------------
+# ADMIN ROUTES
+# ------------------------------------------------
+
+# GET /admin/dashboards
+# View all dashboards
+# from all users.
+
+# DELETE /admin/delete-dashboard/{dashboard_id}
+# Permanently remove dashboard
+# + linked dataset.
+
+# DELETE /admin/workspaces/{workspace_id}
+# Remove workspace
+# + related dashboards.
+
+# POST /api/admin/promote
+# Promote user → admin
+# (requires superadmin).
+
+
+# ------------------------------------------------
+# DATASET ANALYSIS ENGINE
+# ------------------------------------------------
+# POST /analyze/{id}
+#
+# Auto-insight engine.
+#
+# Performs:
+# - Dataset summary
+# - KPI detection
+# - Chart recommendations
+# - Distribution checks
+# - Skew detection
+#
+# Returns insights
+# for dashboard AI suggestions.
+
+
+# ------------------------------------------------
+# AI QUERY ENGINE
+# ------------------------------------------------
+# POST /ai-query
+#
+# Natural-language assistant
+# for dashboard interaction.
+#
+# Supports:
+# - Show columns
+# - KPI requests
+# - Total/sum/count
+# - Add charts
+# - Plot data
+# - Visualize trends
+#
+# Uses ChartRecommender
+# for intelligent chart suggestions.
+
+
+# ------------------------------------------------
+# CHART RECOMMENDATION
+# ------------------------------------------------
+# Uses ChartRecommender
+# to automatically detect
+# best chart types
+# from uploaded datasets.
+
+
+# ------------------------------------------------
+# ERROR HANDLING
+# ------------------------------------------------
+# Handles:
+# - Database rollback
+# - File deletion failures
+# - Missing dashboard
+# - Invalid requests
+# - API errors
+# - Analysis failures
+
+
+# ------------------------------------------------
+# FINAL PURPOSE
+# ------------------------------------------------
+# This file is the main backend brain
+# of Stratify.
+#
+# Full Flow:
+# User uploads file
+# → Dataset processed
+# → Schema detected
+# → Profile generated
+# → Dashboard created
+# → Charts recommended
+# → Saved in PostgreSQL
+# → Retrieved/edited/deleted later
+# → AI can analyze and interact
+#   with dashboard data
+#
+# In short:
+# This file controls
+# the entire dashboard lifecycle
+# from upload → analysis → storage → AI → admin management.
+
+
+
+
+
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
@@ -69,22 +299,14 @@ def sanitize_records(records: list[dict]) -> list[dict]:
         }
         for row in records
     ]
-
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
-@app.get("/")
-def root():
-    return {"message": "Stratify API running"}
+    
 
 
-@app.post("/upload-excel")
-async def upload_excel(
-    file: UploadFile = File(...),
-    project_name: str = Form(...),
-    project_type: str = Form(...),
-    user_id: int = Form(...),
+async def process_upload(
+    file: UploadFile,
+    project_name: str,
+    project_type: str,
+    user_id: int,
 ):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -96,24 +318,25 @@ async def upload_excel(
 
         schema = Parser.analyze_dataframe(df)
         profile = DataProfiler.profile(df=df, schema=schema)
-        dashboard_type = Engine.detect_dashboard_type(project_type)
+
+        # force dashboard type
         dashboard = DashboardGenerator.generate(
             df,
             schema,
             profile,
-            dashboard_type
+            project_type
         )
 
-        # Inject auto-detected chart configs
         auto = ChartRecommender.recommend(df)
         if auto:
             existing_charts = dashboard.get("charts", [])
-            # Merge, avoiding duplicate types
             existing_types = {c.get("type") for c in existing_charts}
+
             for c in auto:
                 if c["type"] not in existing_types:
                     existing_charts.append(c)
                     existing_types.add(c["type"])
+
             dashboard["charts"] = existing_charts
 
         file_type = file.filename.split(".")[-1].lower()
@@ -145,17 +368,21 @@ async def upload_excel(
         for idx, col in enumerate(df.columns):
             cursor.execute(
                 """
-                INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index)
+                INSERT INTO dataset_columns
+                (dataset_id, column_name, column_type, column_index)
                 VALUES (%s, %s, %s, %s)
                 """,
                 (dataset_id, col, str(df[col].dtype), idx),
             )
 
-        dashboard["data"] = sanitize_records(df.to_dict(orient="records"))
+        dashboard["data"] = sanitize_records(
+            df.to_dict(orient="records")
+        )
 
         cursor.execute(
             """
-            INSERT INTO dashboards (user_id, dataset_id, title, layout_config, created_at)
+            INSERT INTO dashboards
+            (user_id, dataset_id, title, layout_config, created_at)
             VALUES (%s, %s, %s, %s, %s)
             RETURNING dashboard_id
             """,
@@ -167,11 +394,14 @@ async def upload_excel(
                 datetime.now(),
             ),
         )
-        dashboard_id = cursor.fetchone()[0]
 
+        dashboard_id = cursor.fetchone()[0]
         conn.commit()
 
-        return {"dashboard_id": dashboard_id, "dashboard": dashboard}
+        return {
+            "dashboard_id": dashboard_id,
+            "dashboard": dashboard
+        }
 
     except Exception as e:
         conn.rollback()
@@ -182,6 +412,60 @@ async def upload_excel(
     finally:
         cursor.close()
         conn.close()
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@app.get("/")
+def root():
+    return {"message": "Stratify API running"}
+
+
+@app.post("/upload-strategic")
+async def upload_strategic(
+    file: UploadFile = File(...),
+    project_name: str = Form(...),
+    user_id: int = Form(...),
+):
+    return await process_upload(
+        file,
+        project_name,
+        "strategic",
+        user_id
+    )
+
+
+@app.post("/upload-operational")
+async def upload_operational(
+    file: UploadFile = File(...),
+    project_name: str = Form(...),
+    user_id: int = Form(...),
+):
+    return await process_upload(
+        file,
+        project_name,
+        "operational",
+        user_id
+    )
+
+
+@app.post("/upload-analytical")
+async def upload_analytical(
+    file: UploadFile = File(...),
+    project_name: str = Form(...),
+    user_id: int = Form(...),
+):
+    return await process_upload(
+        file,
+        project_name,
+        "analytical",
+        user_id
+    )
+
+
+
+
 
 
 @app.get("/dashboards")
@@ -310,21 +594,128 @@ def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
         conn.close()
 
 
+
+@app.put("/dashboards/{dashboard_id}")
+def update_dashboard(dashboard_id: int, payload: dict):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        dashboard = payload.get("dashboard")
+        title = payload.get("title")
+
+        if not dashboard:
+            raise HTTPException(status_code=400, detail="Dashboard data required")
+
+        cursor.execute(
+            """
+            UPDATE dashboards
+            SET title = %s,
+                layout_config = %s
+            WHERE dashboard_id = %s
+            RETURNING dashboard_id
+            """,
+            (
+                title,
+                json.dumps(dashboard, default=str),
+                dashboard_id,
+            ),
+        )
+
+        row = cursor.fetchone()
+
+        if not row:
+            raise HTTPException(status_code=404, detail="Dashboard not found")
+
+        conn.commit()
+
+        return {
+            "message": "Dashboard updated successfully",
+            "dashboard_id": dashboard_id,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        conn.rollback()
+        print("UPDATE ERROR:", str(e))
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+
 @app.delete("/dashboards/{dashboard_id}")
 def delete_dashboard(dashboard_id: int, user_id: int):
     conn = get_db_connection()
     cursor = conn.cursor()
 
     try:
+        # Get linked dataset + uploaded file
         cursor.execute(
             """
-            UPDATE dashboards SET deleted_at = NOW()
-            WHERE dashboard_id = %s AND user_id = %s AND deleted_at IS NULL
+            SELECT d.dataset_id, ds.file_path
+            FROM dashboards d
+            LEFT JOIN datasets ds
+                ON d.dataset_id = ds.dataset_id
+            WHERE d.dashboard_id = %s
+              AND d.user_id = %s
             """,
             (dashboard_id, user_id),
         )
+
+        row = cursor.fetchone()
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="Dashboard not found"
+            )
+
+        dataset_id, file_path = row
+
+        # 1) Delete dashboard first
+        cursor.execute(
+            """
+            DELETE FROM dashboards
+            WHERE dashboard_id = %s
+              AND user_id = %s
+            """,
+            (dashboard_id, user_id),
+        )
+
+        # 2) Delete dataset
+        # PostgreSQL auto deletes dataset_columns (CASCADE)
+        if dataset_id:
+            cursor.execute(
+                """
+                DELETE FROM datasets
+                WHERE dataset_id = %s
+                """,
+                (dataset_id,),
+            )
+
+        # 3) Delete uploaded Excel file
+        if file_path and os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+            except Exception as e:
+                print(f"FILE DELETE ERROR: {e}")
+
         conn.commit()
-        return {"message": "Moved to trash"}
+
+        return {
+            "message": "Dashboard, dataset, columns and file deleted successfully"
+        }
+
+    except Exception as e:
+        conn.rollback()
+        print("DELETE ERROR:", str(e))
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
     finally:
         cursor.close()

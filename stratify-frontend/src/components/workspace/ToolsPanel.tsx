@@ -21,30 +21,72 @@ type Props = {
   data: DashboardDataRow[];
 };
 
+const CHART_TOOLS = [
+  { icon: BarChart2,    label: "Bar Chart",     type: "bar_chart" },
+  { icon: LineChart,    label: "Line Chart",    type: "line_chart" },
+  { icon: PieChart,     label: "Pie Chart",     type: "pie_chart" },
+  { icon: ScatterChart, label: "Scatter Chart", type: "scatter_chart" },
+  { icon: Activity,     label: "Area Chart",    type: "area_chart" },
+  { icon: Layers,       label: "Stacked Bar",   type: "stacked_bar" },
+];
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2 px-2 mb-1.5">
+      <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 leading-none">
+        {children}
+      </span>
+      <div className="flex-1 h-px bg-gray-100" />
+    </div>
+  );
+}
+
 function ToolButton({
-  icon,
+  icon: Icon,
   label,
   onClick,
+  accent = false,
 }: {
-  icon: React.ReactNode;
+  icon: React.ElementType;
   label: string;
   onClick: () => void;
+  accent?: boolean;
 }) {
+  if (accent) {
+    return (
+      <button
+        onClick={onClick}
+        className="group w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold
+          bg-gradient-to-r from-violet-500 to-indigo-500 text-white shadow-sm shadow-indigo-200
+          hover:shadow-md hover:shadow-indigo-300 hover:from-violet-600 hover:to-indigo-600
+          active:scale-[0.98] transition-all duration-150 mb-2"
+      >
+        <Icon size={13} className="shrink-0 opacity-90 group-hover:rotate-12 transition-transform duration-200" />
+        <span className="flex-1 text-left">{label}</span>
+        <span className="text-[9px] font-bold tracking-wider bg-white/20 rounded-md px-1.5 py-0.5">
+          AI
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-all"
+      className="group w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium
+        text-gray-500 hover:text-gray-900 hover:bg-gray-50
+        active:scale-[0.98] transition-all duration-100"
     >
-      {icon}
-      {label}
+      <Icon
+        size={13}
+        className="shrink-0 text-gray-400 group-hover:text-indigo-500 transition-colors duration-150"
+      />
+      <span>{label}</span>
     </button>
   );
 }
 
-export default function ToolsPanel({
-  onAction,
-  data,
-}: Props) {
+export default function ToolsPanel({ onAction, data }: Props) {
   const handleChartAdd = (chartType: string) => {
     const chart =
       chartType === "auto"
@@ -52,75 +94,55 @@ export default function ToolsPanel({
         : autoChartConfig(chartType as any, data);
 
     console.log(`[ToolsPanel] ${chartType}:`, chart);
-
-    onAction({
-      action: "add_chart",
-      chart,
-    });
+    onAction({ action: "add_chart", chart });
   };
 
   return (
-    <aside className="w-56 bg-white border-r p-3 overflow-y-auto">
-      <h3 className="text-xs font-semibold text-gray-500 mb-3">
-        Charts
-      </h3>
+    <aside className="w-52 shrink-0 bg-white border-r border-gray-100 flex flex-col overflow-y-auto">
+      {/* Header */}
+      <div className="px-4 py-3.5 border-b border-gray-100">
+        <p className="text-[11px] font-bold tracking-widest uppercase text-gray-400">
+          Widgets
+        </p>
+      </div>
 
-      <ToolButton
-        icon={<Sparkles size={14} />}
-        label="Auto Chart (AI)"
-        onClick={() => handleChartAdd("auto")}
-      />
+      <div className="flex-1 px-2.5 py-3 space-y-4">
+        {/* AI Auto-detect — always on top, full accent */}
+        <div>
+          <SectionLabel>Smart</SectionLabel>
+          <ToolButton
+            icon={Sparkles}
+            label="Auto Chart"
+            onClick={() => handleChartAdd("auto")}
+            accent
+          />
+        </div>
 
-      <ToolButton
-        icon={<BarChart2 size={14} />}
-        label="Bar Chart"
-        onClick={() => handleChartAdd("bar_chart")}
-      />
+        {/* Chart types */}
+        <div>
+          <SectionLabel>Charts</SectionLabel>
+          <div className="space-y-0.5">
+            {CHART_TOOLS.map(({ icon, label, type }) => (
+              <ToolButton
+                key={type}
+                icon={icon}
+                label={label}
+                onClick={() => handleChartAdd(type)}
+              />
+            ))}
+          </div>
+        </div>
 
-      <ToolButton
-        icon={<LineChart size={14} />}
-        label="Line Chart"
-        onClick={() => handleChartAdd("line_chart")}
-      />
-
-      <ToolButton
-        icon={<PieChart size={14} />}
-        label="Pie Chart"
-        onClick={() => handleChartAdd("pie_chart")}
-      />
-
-      <ToolButton
-        icon={<ScatterChart size={14} />}
-        label="Scatter Chart"
-        onClick={() => handleChartAdd("scatter_chart")}
-      />
-
-      <ToolButton
-        icon={<Activity size={14} />}
-        label="Area Chart"
-        onClick={() => handleChartAdd("area_chart")}
-      />
-
-      <ToolButton
-        icon={<Layers size={14} />}
-        label="Stacked Bar"
-        onClick={() => handleChartAdd("stacked_bar")}
-      />
-
-      <h3 className="text-xs font-semibold text-gray-500 mt-5 mb-3">
-        Metrics
-      </h3>
-
-      <ToolButton
-        icon={<Hash size={14} />}
-        label="KPI Card"
-        onClick={() =>
-          onAction({
-            action: "add_kpi",
-            metric: "value",
-          })
-        }
-      />
+        {/* Metrics */}
+        <div>
+          <SectionLabel>Metrics</SectionLabel>
+          <ToolButton
+            icon={Hash}
+            label="KPI Card"
+            onClick={() => onAction({ action: "add_kpi", metric: "value" })}
+          />
+        </div>
+      </div>
     </aside>
   );
 }

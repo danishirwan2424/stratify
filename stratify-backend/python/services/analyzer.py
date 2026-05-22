@@ -1,3 +1,87 @@
+# analyzer.py
+# This file is responsible for analyzing a dataset (Pandas DataFrame)
+# and generating useful insights, anomalies, trends, and chart recommendations.
+
+# -----------------------------
+# HELPER FUNCTIONS
+# -----------------------------
+
+# safe_first(cols)
+# Returns the first column from a list safely.
+# Prevents errors if the list is empty.
+
+# detect_datetime(df)
+# Attempts to convert dataframe columns into datetime format.
+# Useful for identifying date-based columns automatically.
+
+# pick_numeric(df)
+# Chooses the best numeric column for analysis or charting.
+# Prioritizes columns like total, revenue, sales, amount, or value.
+# If none found, selects the first numeric column.
+
+# pick_categorical(df)
+# Finds the first categorical (text/object) column.
+# Useful for grouping and comparison charts.
+
+# validate_insights(insights, df)
+# Checks chart recommendations and removes invalid ones.
+# Ensures x/y columns actually exist in the dataframe.
+
+
+# -----------------------------
+# MAIN FUNCTION
+# -----------------------------
+
+# analyze_dataset(df)
+# Main analyzer for extracting insights from uploaded data.
+
+# Step 1: Detect datetime columns automatically.
+# Converts date-like values into datetime.
+
+# Step 2: Identify column types:
+# - Numeric columns
+# - Categorical columns
+# - Date columns
+
+# Step 3: Trend Analysis
+# Compares first and last numeric values.
+# Detects increase/decrease percentages.
+# Flags major changes (>5%).
+
+# Step 4: Top Category Analysis
+# Groups data by category and sums numeric values.
+# Finds highest-performing category.
+
+# Step 5: Min / Max Analysis
+# Finds highest and lowest values
+# for each numeric column.
+
+# Step 6: Outlier Detection
+# Uses mean ± 2 standard deviations.
+# Detects unusual high/low values.
+
+# Step 7: Smart Chart Recommendations
+# Suggests charts automatically:
+# - Line Chart (for time-series data)
+# - Bar Chart (for category comparison)
+# - Pie Chart (for distribution)
+
+# Step 8: Sort + Limit Results
+# Prioritizes:
+# high > medium > low
+# Returns only top 10 insights.
+
+# Step 9: Validation
+# Removes invalid chart configs.
+
+# Final Output:
+# Returns a list of insights, anomalies,
+# recommendations, and summaries
+# that can be used in dashboards or reports.
+
+
+
+
 import pandas as pd
 
 # =========================

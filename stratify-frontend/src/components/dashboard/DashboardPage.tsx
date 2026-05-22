@@ -5,7 +5,20 @@ import TopBar from "../layout/TopBar";
 import ChatbotPanel from "../../components/ai/ChatBotPanel";
 import ToolsPanel from "../../components/workspace/ToolsPanel";
 import DataTable from "../../components/dashboard/DataTable";
-import { AlertCircle, BarChart2, Check, Loader2, Pencil, Save, Table2 } from "lucide-react";
+
+import Swal from "sweetalert2";
+import {
+  AlertCircle,
+  BarChart2,
+  Check,
+  ChevronLeft,
+  Loader2,
+  Pencil,
+  Save,
+  Table2,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { validateChartConfig } from "./validators/chartValidator";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -21,6 +34,7 @@ export type Dashboard = {
   id?: number | string;
   dataset_id?: number;
   dashboard_id?: number | string;
+  dashboard_type?: string;
   charts: Chart[];
   data: unknown[];
 };
@@ -38,9 +52,15 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 
 function LoadingScreen() {
   return (
-    <div className="h-screen flex flex-col items-center justify-center gap-3 bg-gray-50">
-      <Loader2 size={28} className="text-indigo-500 animate-spin" />
-      <p className="text-sm text-gray-500 font-medium">Loading dashboard…</p>
+    <div className="h-screen flex flex-col items-center justify-center gap-4 bg-slate-950">
+      <div className="relative">
+        <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+          <Loader2 size={18} className="text-indigo-400 animate-spin" />
+        </div>
+      </div>
+      <p className="text-xs font-medium text-slate-500 tracking-widest uppercase">
+        Loading dashboard
+      </p>
     </div>
   );
 }
@@ -49,17 +69,17 @@ function LoadingScreen() {
 
 function ErrorScreen({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="h-screen flex flex-col items-center justify-center gap-4 bg-gray-50">
-      <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center">
-        <AlertCircle size={20} className="text-red-500" />
+    <div className="h-screen flex flex-col items-center justify-center gap-5 bg-slate-950">
+      <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+        <AlertCircle size={18} className="text-red-400" />
       </div>
       <div className="text-center">
-        <p className="text-sm font-semibold text-gray-800">Failed to load dashboard</p>
-        <p className="text-xs text-gray-400 mt-1">Check your connection and try again.</p>
+        <p className="text-sm font-semibold text-slate-200">Failed to load dashboard</p>
+        <p className="text-xs text-slate-500 mt-1">Check your connection and try again.</p>
       </div>
       <button
         onClick={onRetry}
-        className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 transition-colors"
+        className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-500 transition-colors"
       >
         Retry
       </button>
@@ -91,7 +111,6 @@ function EditableTitle({
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  // Keep draft in sync when value changes externally
   useEffect(() => {
     if (!editing) setDraft(value);
   }, [value, editing]);
@@ -110,7 +129,7 @@ function EditableTitle({
             setEditing(false);
           }
         }}
-        className="text-xs font-semibold text-gray-700 bg-gray-100 border border-indigo-300 rounded px-2 py-0.5 outline-none focus:ring-2 focus:ring-indigo-300 w-48"
+        className="text-sm font-semibold text-slate-100 bg-slate-800 border border-indigo-500/50 rounded-lg px-2.5 py-1 outline-none focus:ring-2 focus:ring-indigo-500/30 w-52 transition-all"
       />
     );
   }
@@ -121,10 +140,13 @@ function EditableTitle({
         setDraft(value);
         setEditing(true);
       }}
-      className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 hover:text-indigo-600 group transition-colors"
+      className="group flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white transition-colors"
     >
-      {value}
-      <Pencil size={11} className="opacity-0 group-hover:opacity-50 transition-opacity" />
+      <span>{value}</span>
+      <Pencil
+        size={11}
+        className="opacity-0 group-hover:opacity-40 transition-opacity text-slate-400"
+      />
     </button>
   );
 }
@@ -147,28 +169,52 @@ function SaveButton({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleSave = async () => {
-    if (!dashboard || !id || saveState === "saving") return;
-    setSaveState("saving");
-    try {
-      const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        // Include the title in the save payload
-        body: JSON.stringify({ dashboard, title }),
-      });
-      if (!res.ok) throw new Error();
-      setSaveState("saved");
-      onSaved();
-    } catch {
-      setSaveState("error");
-    } finally {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
-    }
-  };
+const handleSave = async () => {
+  if (!dashboard || !id || saveState === "saving") return;
 
-  // Cleanup timer on unmount
+  setSaveState("saving");
+
+  try {
+    const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dashboard, title }),
+    });
+
+    if (!res.ok) throw new Error();
+
+    const data = await res.json();
+
+    setSaveState("saved");
+    onSaved();
+
+    // Success popup
+    Swal.fire({
+      icon: "success",
+      title: "Saved!",
+      text: data.message || "Dashboard updated successfully",
+      timer: 1800,
+      showConfirmButton: false,
+    });
+
+  } catch (error) {
+    setSaveState("error");
+
+    // Error popup
+    Swal.fire({
+      icon: "error",
+      title: "Save Failed",
+      text: "Could not update dashboard.",
+      confirmButtonColor: "#6366F1", // indigo
+    });
+
+    console.error(error);
+  } finally {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
+  }
+};
+
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -178,20 +224,21 @@ function SaveButton({
   const isSaved = saveState === "saved";
   const isError = saveState === "error";
   const isSaving = saveState === "saving";
+  const isDisabled = isSaving || (!isDirty && saveState === "idle");
 
   return (
     <button
       onClick={handleSave}
-      disabled={isSaving || (!isDirty && saveState === "idle")}
+      disabled={isDisabled}
       className={[
-        "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-95",
+        "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-95",
         isSaved
-          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
           : isError
-          ? "bg-red-50 text-red-600 border-red-200"
+          ? "bg-red-500/10 text-red-400 border border-red-500/20"
           : isDirty
-          ? "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700"
-          : "bg-white text-gray-300 border-gray-200 cursor-not-allowed",
+          ? "bg-indigo-600 text-white hover:bg-indigo-500 border border-indigo-500"
+          : "bg-slate-800 text-slate-600 border border-slate-700 cursor-not-allowed",
       ].join(" ")}
     >
       {isSaving ? (
@@ -201,143 +248,26 @@ function SaveButton({
       ) : (
         <Save size={12} />
       )}
-      {isSaving ? "Saving…" : isSaved ? "Saved" : isError ? "Failed — retry" : "Save"}
+      {isSaving ? "Saving…" : isSaved ? "Saved" : isError ? "Retry" : "Save"}
     </button>
   );
-}
-
-// ─── Chart validation ─────────────────────────────────────────────────────────
-
-function validateChart(chart: Chart, data: unknown[]): Chart {
-  if (!data || data.length === 0) return chart;
-
-  const firstRow = data[0];
-  if (typeof firstRow !== "object" || firstRow === null) return chart;
-
-  const columns = Object.keys(firstRow as Record<string, unknown>);
-
-  const isNumericColumn = (col: string): boolean => {
-    let valid = 0;
-    let total = 0;
-    for (let i = 0; i < Math.min(15, data.length); i++) {
-      const row = data[i] as Record<string, unknown>;
-      const val = row[col];
-      if (val !== null && val !== "") {
-        total++;
-        if (!isNaN(parseFloat(String(val)))) valid++;
-      }
-    }
-    if (total === 0) return false;
-    return valid / total > 0.4;
-  };
-
-  const numericCols = columns.filter(isNumericColumn);
-  const textCols = columns.filter((col) => !isNumericColumn(col));
-
-  // No numeric columns at all → fallback to a basic bar chart
-  if (numericCols.length === 0) {
-    return {
-      type: "bar_chart",
-      x: columns[0],
-      y: columns[1] ?? columns[0],
-      title: chart.title ?? "Auto-generated chart",
-    };
-  }
-
-  // Scatter chart
-  if (chart.type === "scatter_chart") {
-    return {
-      ...chart,
-      x: numericCols.includes(String(chart.x)) ? chart.x : numericCols[0],
-      y: numericCols.includes(String(chart.y)) ? chart.y : numericCols[1] ?? numericCols[0],
-    };
-  }
-
-  // Pie chart
-  if (chart.type === "pie_chart" || chart.type === "donut_chart") {
-    return {
-      ...chart,
-      x: columns.includes(String(chart.x))
-        ? chart.x
-        : textCols[0] ?? columns[0],
-      y: numericCols.includes(String(chart.y))
-        ? chart.y
-        : numericCols[0],
-    };
-  }
-
-  // Area chart
-  if (chart.type === "area_chart") {
-    return {
-      ...chart,
-      x: columns.includes(String(chart.x))
-        ? chart.x
-        : textCols[0] ?? columns[0],
-      y: numericCols.includes(String(chart.y))
-        ? chart.y
-        : numericCols[0],
-    };
-  }
-
-  // Bar chart
-  if (chart.type === "bar_chart") {
-    return {
-      ...chart,
-      x: columns.includes(String(chart.x)) ? chart.x : textCols[0] ?? columns[0],
-      y: numericCols.includes(String(chart.y)) ? chart.y : numericCols[0],
-    };
-  }
-
-  // Line chart
-  if (chart.type === "line_chart") {
-    return {
-      ...chart,
-      x: columns.includes(String(chart.x)) ? chart.x : columns[0],
-      y: numericCols.includes(String(chart.y)) ? chart.y : numericCols[0],
-    };
-  }
-
-  if (chart.type === "stacked_bar") {
-  return {
-    ...chart,
-    x: columns.includes(String(chart.x))
-      ? chart.x
-      : textCols[0] ?? columns[0],
-
-    y: numericCols.includes(String(chart.y))
-      ? chart.y
-      : numericCols[0],
-
-    y2: numericCols.includes(String(chart.y2))
-      ? chart.y2
-      : numericCols[1] ?? numericCols[0],
-  };
-}
-
-  // Unknown type → convert to bar chart
-  return {
-    type: "bar_chart",
-    x: textCols[0] ?? columns[0],
-    y: numericCols[0],
-    title: chart.title ?? "Auto-fixed chart",
-  };
 }
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
 
 function EmptyState({ hasData }: { hasData: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
-      <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center">
-        <BarChart2 size={20} className="text-gray-700" />
+    <div className="flex flex-col items-center justify-center h-full gap-4 text-center py-20">
+      <div className="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center">
+        <BarChart2 size={22} className="text-slate-400" />
       </div>
       <div>
-        <p className="text-sm font-medium text-gray-600">
+        <p className="text-sm font-semibold text-slate-600">
           {hasData ? "No charts yet" : "No dataset loaded"}
         </p>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
           {hasData
-            ? "Ask the AI assistant to generate charts for your data"
+            ? "Use the panel on the left or ask the AI assistant to generate charts"
             : "Upload a dataset to get started"}
         </p>
       </div>
@@ -345,28 +275,21 @@ function EmptyState({ hasData }: { hasData: boolean }) {
   );
 }
 
+// ─── Invite Modal ─────────────────────────────────────────────────────────────
+
 function InviteModal({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
-
-  const workspaceId = 1; // 🔥 replace later
+  const workspaceId = 1;
 
   const sendInvite = async () => {
     try {
       const res = await fetch("http://localhost:5000/api/invite", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          email,
-          role,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspace_id: workspaceId, email, role }),
       });
-
       if (!res.ok) throw new Error();
-
       alert("Invite sent!");
       onClose();
     } catch {
@@ -375,42 +298,69 @@ function InviteModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-      <div className="bg-white p-6 rounded-xl w-80 shadow-lg">
-        <h4 className="font-semibold mb-4 text-gray-800">
-          Invite Teammate
-        </h4>
-
-        <input
-          type="email"
-          placeholder="Enter email"
-          className="w-full border px-3 py-2 rounded mb-3 text-sm"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-
-        <select
-          className="w-full border px-3 py-2 rounded mb-4 text-sm"
-          value={role}
-          onChange={(e) => setRole(e.target.value)}
-        >
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-          <option value="viewer">Viewer</option>
-        </select>
-
-        <div className="flex justify-end gap-2">
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white rounded-2xl w-[340px] shadow-2xl shadow-black/20 overflow-hidden">
+        {/* Modal header */}
+        <div className="px-5 pt-5 pb-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h4 className="text-sm font-bold text-slate-800">Invite Teammate</h4>
+            <p className="text-xs text-slate-400 mt-0.5">Send an invite link via email</p>
+          </div>
           <button
             onClick={onClose}
-            className="text-sm text-gray-500"
+            className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors"
+          >
+            <X size={13} className="text-slate-500" />
+          </button>
+        </div>
+
+        {/* Modal body */}
+        <div className="px-5 py-4 space-y-3">
+          <div>
+            <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">
+              Email address
+            </label>
+            <input
+              type="email"
+              placeholder="colleague@company.com"
+              className="w-full border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 focus:border-indigo-400 transition-all"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">
+              Role
+            </label>
+            <select
+              className="w-full border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 focus:border-indigo-400 transition-all appearance-none"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              <option value="viewer">Viewer — can view dashboards</option>
+              <option value="member">Member — can edit dashboards</option>
+              <option value="admin">Admin — full access</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Modal footer */}
+        <div className="px-5 pb-5 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors"
           >
             Cancel
           </button>
-
           <button
             onClick={sendInvite}
-            className="bg-indigo-600 text-white px-3 py-1.5 rounded text-sm hover:bg-indigo-700"
+            className="flex items-center gap-1.5 bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-xs font-semibold hover:bg-indigo-500 transition-colors active:scale-95"
           >
+            <UserPlus size={12} />
             Send Invite
           </button>
         </div>
@@ -432,36 +382,40 @@ export default function DashboardPage() {
   const [isDirty, setIsDirty] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
 
-  // ─── Fetch ──────────────────────────────────────────────────────────────────
+  // ─── Fetch ─────────────────────────────────────────────────────────────────
 
   const loadDashboard = useCallback(() => {
     if (!id) return;
     setFetchState("loading");
+fetch(`http://127.0.0.1:8000/dashboards/${id}`)
+  .then((res) => {
+    if (!res.ok) throw new Error();
+    return res.json();
+  })
+  .then((data) => {
+    setDashboard({
+      charts: data.dashboard?.charts ?? [],
+      data: data.dashboard?.data ?? [],
+      dashboard_type: data.dashboard?.dashboard_type,
+      dataset_id: data.dataset_id,
+      dashboard_id: id,
+    });
 
-    fetch(`http://127.0.0.1:8000/dashboards/${id}`)
-      .then((res) => {
-        if (!res.ok) throw new Error();
-        return res.json();
-      })
-      .then((data) => {
-        setDashboard({
-          charts: data.dashboard?.charts ?? [],
-          data: data.dashboard?.data ?? [],
-          dataset_id: data.dataset_id,
-          dashboard_id: id,
-        });
-        setDashboardTitle(data.title ?? "Untitled Dashboard");
-        setFetchState("idle");
-        setIsDirty(false);
-      })
-      .catch(() => setFetchState("error"));
+    if (data.dashboard?.dashboard_type === "operational") {
+      setShowTable(true);
+    }
+
+    setDashboardTitle(data.title ?? "Untitled Dashboard");
+    setFetchState("idle");
+    setIsDirty(false);
+  })
+  .catch(() => setFetchState("error"));
   }, [id]);
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
 
-  // Warn on tab close with unsaved changes
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
       if (!isDirty) return;
@@ -472,138 +426,112 @@ export default function DashboardPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [isDirty]);
 
-  // ─── Actions ─────────────────────────────────────────────────────────────────
+  // ─── Actions ────────────────────────────────────────────────────────────────
 
   const handleAction = useCallback((action: Action) => {
     setDashboard((prev) => {
       if (!prev) return prev;
-
       switch (action.action) {
         case "add_chart": {
-          const fixedChart = validateChartConfig(
-  action.chart,
-  prev.data as any[]
-);
+          const fixedChart = validateChartConfig(action.chart, prev.data as any[]);
           return { ...prev, charts: [...prev.charts, fixedChart] };
         }
-
         case "add_kpi":
           return {
             ...prev,
             charts: [
               ...prev.charts,
-              {
-                type: "kpi_card",
-                metric: action.metric,
-                title: `Total ${action.metric}`,
-              },
+              { type: "kpi_card", metric: action.metric, title: `Total ${action.metric}` },
             ],
           };
-
         case "update_chart_type":
           return {
             ...prev,
             charts: prev.charts.map((c) => ({ ...c, type: action.chart_type })),
           };
-
         case "remove_last_chart":
           return { ...prev, charts: prev.charts.slice(0, -1) };
-
         default:
           return prev;
       }
     });
-
     setIsDirty(true);
   }, []);
-
-  // ─── Remove a specific chart by index ────────────────────────────────────────
 
   const handleRemoveChart = useCallback((index: number) => {
     setDashboard((prev) => {
       if (!prev) return prev;
-      const charts = prev.charts.filter((_, i) => i !== index);
-      return { ...prev, charts };
+      return { ...prev, charts: prev.charts.filter((_, i) => i !== index) };
     });
     setIsDirty(true);
   }, []);
 
-  // ─── Render ──────────────────────────────────────────────────────────────────
+  // ─── Render ─────────────────────────────────────────────────────────────────
 
   if (fetchState === "loading") return <LoadingScreen />;
   if (fetchState === "error") return <ErrorScreen onRetry={loadDashboard} />;
   if (!dashboard) return null;
 
+  const isStrategic = dashboard.dashboard_type === "strategic";
+  const isOperational = dashboard.dashboard_type === "operational";
+  const isAnalytical = dashboard.dashboard_type === "analytical";
+
   const hasCharts = dashboard.charts.length > 0;
   const hasData = (dashboard.data as unknown[]).length > 0;
 
   return (
-    <div className="h-screen flex flex-col bg-[#f5f6f8]">
+    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
       <TopBar />
 
-      {/* Toolbar */}
-      <div className="h-12 bg-white border-b flex items-center px-4 gap-3 shrink-0">
+      {/* ── Toolbar ─────────────────────────────────────────────────────────── */}
+      <div className="h-13 bg-white border-b border-slate-200 flex items-center px-3 gap-3 shrink-0 shadow-sm">
+        {/* Back */}
         <button
           onClick={() => {
-            // Attempt to close the tab
             window.close();
-          
-            // Fallback: if the tab wasn't opened by script, navigate instead
-            setTimeout(() => {
-              navigate("/workspace");
-            }, 50);
+            setTimeout(() => navigate("/workspace"), 50);
           }}
-          className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700        transition-colors"
+          className="flex items-center gap-1 text-xs font-medium text-slate-400 hover:text-slate-700 transition-colors px-1.5 py-1 rounded-md hover:bg-slate-100"
         >
-          ← Back
+          <ChevronLeft size={14} />
+          Back
         </button>
 
-        <div className="w-px h-5 bg-gray-200" />
+        <div className="w-px h-5 bg-slate-200" />
 
-        {/* Segmented view toggle */}
-        <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5">
-          <button
-            onClick={() => setShowTable(false)}
-            className={[
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
-              !showTable
-                ? "bg-white text-gray-800 shadow-sm"
-                : "text-gray-500 hover:text-gray-700",
-            ].join(" ")}
-          >
-            <BarChart2 size={12} />
-            Charts
-          </button>
-          <button
-            onClick={() => setShowTable(true)}
-            className={[
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
-              showTable
-                ? "bg-white text-gray-800 shadow-sm"
-                : "text-gray-500 hover:text-gray-700",
-            ].join(" ")}
-          >
-            <Table2 size={12} />
-            Data
-          </button>
+        {/* View toggle */}
+        <div className="flex items-center bg-slate-100 rounded-lg p-0.5 gap-0.5">
+          {[
+            { label: "Charts", icon: BarChart2, value: false },
+            { label: "Data", icon: Table2, value: true },
+          ].map(({ label, icon: Icon, value }) => (
+            <button
+              key={label}
+              onClick={() => setShowTable(value)}
+              className={[
+                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all",
+                showTable === value
+                  ? "bg-white text-slate-800 shadow-sm"
+                  : "text-slate-400 hover:text-slate-600",
+              ].join(" ")}
+            >
+              <Icon size={12} />
+              {label}
+            </button>
+          ))}
         </div>
 
         <div className="flex-1" />
-        <button
-          onClick={() => setShowInvite(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg          bg-indigo-600 text-white hover:bg-indigo-700 transition active:scale-95"
-        >
-          Invite
-        </button>
 
-        {/* Unsaved indicator */}
+        {/* Dirty indicator */}
         {isDirty && (
-          <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
-            Unsaved changes
+          <span className="hidden sm:flex items-center gap-1.5 text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200/80 px-2 py-1 rounded-full">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            Unsaved
           </span>
         )}
 
-        {/* Editable title */}
+        {/* Title */}
         <EditableTitle
           value={dashboardTitle}
           onChange={(v) => {
@@ -612,6 +540,18 @@ export default function DashboardPage() {
           }}
         />
 
+        <div className="w-px h-5 bg-slate-200" />
+
+        {/* Invite */}
+        <button
+          onClick={() => setShowInvite(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-all active:scale-95"
+        >
+          <UserPlus size={12} />
+          Invite
+        </button>
+
+        {/* Save */}
         <SaveButton
           dashboard={dashboard}
           title={dashboardTitle}
@@ -621,37 +561,40 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Work area */}
+      {/* ── Work area ───────────────────────────────────────────────────────── */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left panel */}
         <ToolsPanel onAction={handleAction} data={dashboard.data} />
 
-        {/* Centre */}
-        <main className="flex-1 overflow-auto p-6">
-          <div className="w-full mx-auto h-full overflow-auto bg-white">
-            <div className="bg-white rounded-xl border border-gray-300 shadow-sm p-5 h-full w-full overflow-auto">
-              {showTable ? (
-                <DataTable data={dashboard.data} />
-              ) : !hasData || !hasCharts ? (
-                <EmptyState hasData={hasData} />
-              ) : (
-                <DashboardRenderer
-                  charts={dashboard.charts}
-                  data={dashboard.data}
-                  onRemove={handleRemoveChart}
-                />
-              )}
-              {showInvite && <InviteModal onClose={() => setShowInvite(false)} />}
-            </div>
+        {/* Centre canvas */}
+        <main className="flex-1 overflow-auto p-5">
+          <div className="h-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-auto">
+            {showTable ? (
+              <DataTable data={dashboard.data} />
+            ) : !hasData || !hasCharts ? (
+              <EmptyState hasData={hasData} />
+            ) : (
+              <DashboardRenderer
+                charts={dashboard.charts}
+                data={dashboard.data}
+                onRemove={handleRemoveChart}
+              />
+            )}
           </div>
         </main>
 
         {/* Right panel */}
-        <div className="w-80 flex-shrink-0 h-full">
+        <div
+          className={`shrink-0 h-full border-l border-slate-200 ${
+            isAnalytical ? "w-96" : "w-80"
+          }`}
+        >
           <ChatbotPanel dashboard={dashboard} onAction={handleAction} />
         </div>
       </div>
+
+      {/* Invite modal */}
+      {showInvite && <InviteModal onClose={() => setShowInvite(false)} />}
     </div>
   );
-  
 }

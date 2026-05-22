@@ -30,7 +30,7 @@ const handleUpload = async (payload: {
     const storedUser = localStorage.getItem("user");
     const user = storedUser ? JSON.parse(storedUser) : null;
 
-    console.log("UPLOAD USER:", user); // 🔥 DEBUG
+    console.log("UPLOAD USER:", user);
 
     if (!user?.user_id) {
       alert("User not logged in");
@@ -41,16 +41,41 @@ const handleUpload = async (payload: {
     formData.append("file", payload.file);
     formData.append("project_name", payload.projectName);
     formData.append("project_type", payload.projectType);
-    formData.append("user_id", String(user.user_id)); 
+    formData.append("user_id", String(user.user_id));
 
-    const res = await fetch("http://127.0.0.1:8000/upload-excel", {
+    // Select endpoint based on project type
+    let endpoint = "";
+
+    switch (payload.projectType) {
+      case "strategic":
+        endpoint = "http://127.0.0.1:8000/upload-strategic";
+        break;
+
+      case "operational":
+        endpoint = "http://127.0.0.1:8000/upload-operational";
+        break;
+
+      case "analytical":
+        endpoint = "http://127.0.0.1:8000/upload-analytical";
+        break;
+
+      default:
+        alert("Please select a project type");
+        return;
+    }
+
+    console.log("Sending to:", endpoint);
+
+    const res = await fetch(endpoint, {
       method: "POST",
       body: formData,
     });
 
     if (!res.ok) {
       const errorText = await res.text();
-      throw new Error(`Upload failed: ${res.status} ${res.statusText} - ${errorText}`);
+      throw new Error(
+        `Upload failed: ${res.status} ${res.statusText} - ${errorText}`
+      );
     }
 
     const data = await res.json();
@@ -65,6 +90,7 @@ const handleUpload = async (payload: {
   }
 };
 
+
   return (
     <div className="h-screen flex flex-col bg-gray-50">
 
@@ -75,7 +101,7 @@ const handleUpload = async (payload: {
       <div className="flex flex-1 overflow-hidden">
 
         {/* Sidebar */}
-        <div className="w-1/4 bg-white p-4">
+        <div className="bg-white p-0 flex-shrink-0">
           <WorkspaceSideBar
             activeView={activeView}
             setActiveView={setActiveView}
