@@ -116,7 +116,7 @@ const handleUpload = async (payload: {
           {activeView === "team" && (<TeamView workspaceId={workspaceId} />)}
           {activeView === "personal" && <PersonalView />}
           {showSettings && (<SettingsView onClose={() => setShowSettings(false)} />)}
-
+ 
           {activeView === "create" && (
             <CreateView
               onUpload={handleUpload}

@@ -54,7 +54,6 @@ class DashboardGenerator:
         """
         Adjust chart priority dynamically based on dashboard type.
         """
-
         strategic_order = {
             "kpi_card": 1,
             "line_chart": 2,
@@ -132,7 +131,71 @@ class DashboardGenerator:
         # -------------------------
         recommended = ChartRecommender.recommend(df)
 
+        if dashboard_type == "strategic":
+            allowed = {
+                "line_chart",
+                "area_chart",
+                "bar_chart",
+                "pie_chart"
+            }
+        elif dashboard_type == "operational":
+            allowed = {
+                "bar_chart",
+                "stacked_bar_chart",
+                "line_chart",
+                "table"
+            }
+        elif dashboard_type == "analytical":
+            allowed = {
+                "scatter_chart",
+                "heatmap",
+                "histogram",
+                "box_plot",
+                "line_chart"
+            }        
+        else:
+            allowed = set()
+
+        if allowed:
+            recommended = [
+                chart
+                for chart in recommended
+                if chart.get("type") in allowed
+            ]
+            if filtered:
+                recommended = filtered
+
+        # Properly indented and brought back into generate() method scope
         for chart in recommended:
+            chart_type = chart.get("type", "chart")
+
+            if chart_type == "line_chart":
+                chart["reason"] = (
+                    "Time-series data detected. Trend visualization recommended."
+                )
+            elif chart_type == "bar_chart":
+                chart["reason"] = (
+                    "Categorical comparison detected. Bar chart recommended."
+                )
+            elif chart_type == "pie_chart":
+                chart["reason"] = (
+                    "Part-to-whole relationship detected."
+                )
+            elif chart_type == "scatter_chart":
+                chart["reason"] = (
+                    "Multiple numeric variables detected for correlation analysis."
+                )
+            elif chart_type == "heatmap":
+                chart["reason"] = (
+                    "Multiple metrics detected for relationship analysis."
+                )
+            else:
+                chart["reason"] = (
+                    f"Recommended for {dashboard_type} dashboard."
+                )
+        
+        # Pulled out of the 'else:' block so recommendations actually get added
+        for chart in recommended[:3]:
             charts.append(
                 DashboardGenerator._apply_chart_style(chart)
             )
@@ -141,6 +204,12 @@ class DashboardGenerator:
         # DASHBOARD TYPE SPECIALIZATION
         # -------------------------
         if dashboard_type == "strategic":
+            if len(metrics) > 1:
+                charts.append({
+                    "type": "executive_summary",
+                    "title": "Executive Overview",
+                    "metrics": metrics[:5],
+                })
             insights.append(
                 "Strategic dashboard emphasizes executive KPIs and long-term trends."
             )
@@ -152,33 +221,46 @@ class DashboardGenerator:
                 "subtitle": "Granular operational records",
                 "priority": 99,
             })
-
+            charts.append({
+                "type": "status_summary",
+                "title": "Operations Overview"
+            })
+            charts.append({
+                "type": "record_count",
+                "title": "Total Records"
+            })
             insights.append(
                 "Operational dashboard includes row-level monitoring and detailed records."
             )
 
         elif dashboard_type == "analytical":
-            if len(metrics) >= 3:
+            if len(metrics) >= 2:
                 charts.append({
-                    "type": "heatmap",
-                    "metrics": metrics[:5],
-                    "title": "Metric Correlation Heatmap",
-                    "style": {
-                        "colorScale": ["#1e1e2e", PALETTE[0], PALETTE[2]],
-                    },
+                    "type": "scatter_chart",
+                    "x": metrics[0],
+                    "y": metrics[1],
+                    "title": f"{metrics[0]} vs {metrics[1]}"
                 })
-
+                if len(metrics) >= 3:
+                    charts.append({
+                        "type": "heatmap",
+                        "metrics": metrics[:5],
+                        "title": "Correlation Heatmap"
+                    })
             insights.append(
                 "Analytical dashboard emphasizes exploratory and correlation-based analysis."
             )
 
         # -------------------------
-        # PRIORITIZE CHARTS
+        # PRIORITIZE & STYLE CHARTS
         # -------------------------
         charts = DashboardGenerator._prioritize_charts(
             charts,
             dashboard_type
         )
+
+        # Apply global component-level styling defaults
+        charts = [DashboardGenerator._apply_chart_style(c) for c in charts]
 
         return {
             "dashboard_type": dashboard_type,
