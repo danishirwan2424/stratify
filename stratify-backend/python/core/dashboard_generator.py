@@ -34,56 +34,53 @@ THEME = {
 
 # ---------------------------------------------------------------------------
 # CHART PRIORITY MAPS
-# Strategic  : KPI → Line → Area → Bar → Pie → Executive Summary
-# Operational: KPI → Bar → Stacked Bar → Line → Status → Record Count → Table
-# Analytical : Scatter → KPI → Line → Area → Heatmap
 # ---------------------------------------------------------------------------
 
 _PRIORITY_STRATEGIC: dict[str, int] = {
-    "kpi_card":           1,
-    "line_chart":         2,
-    "area_chart":         3,
-    "bar_chart":          4,
-    "pie_chart":          5,
-    "executive_summary":  6,
-    "stacked_bar_chart":  7,
+    "pie_chart":          1,  # Initial priority target
+    "kpi_card":           2,  
+    "line_chart":         3,  
+    "area_chart":         4,  
+    "bar_chart":          5,  
+    "executive_summary":  6,  
+    "stacked_bar_chart":  7,  
     "scatter_chart":      8,
 }
 
 _PRIORITY_OPERATIONAL: dict[str, int] = {
-    "kpi_card":           1,
-    "bar_chart":          2,
-    "stacked_bar_chart":  3,
-    "line_chart":         4,
-    "status_summary":     5,
-    "record_count":       6,
-    "table":              7,
-    "pie_chart":          8,
-    "scatter_chart":      9,
+    "bar_chart":          1,  # Initial priority target
+    "kpi_card":           2,  
+    "stacked_bar_chart":  3,  
+    "line_chart":         4,  
+    "status_summary":     5,  
+    "record_count":       6,  
+    "table":              7,  
+    "pie_chart":          8,  
+    "scatter_chart":      9,  
     "area_chart":         10,
 }
 
 _PRIORITY_ANALYTICAL: dict[str, int] = {
-    "scatter_chart":      1,
-    "kpi_card":           2,
-    "line_chart":         3,
-    "area_chart":         4,
-    "heatmap":            5,
-    "bar_chart":          6,
-    "stacked_bar_chart":  7,
+    "line_chart":         1,  # Initial priority target
+    "scatter_chart":      2,  
+    "kpi_card":           3,  
+    "area_chart":         4,  
+    "heatmap":            5,  
+    "bar_chart":          6,  
+    "stacked_bar_chart":  7,  
     "pie_chart":          8,
 }
 
 # Human-readable reasoning per chart type
 _CHART_REASONS: dict[str, str] = {
-    "kpi_card":           "Summary metric card — always first for at-a-glance performance.",
-    "line_chart":         "Time-series data detected. Trend visualisation recommended.",
-    "area_chart":         "Trend and cumulative volume emphasised together.",
-    "bar_chart":          "Categorical comparison detected. Bar chart recommended.",
+    "kpi_card":           "Summary metric card — available for at-a-glance performance.",
+    "line_chart":         "Time-series data detected. Trend visualisation available.",
+    "area_chart":         "Trend and cumulative volume emphasis available.",
+    "bar_chart":          "Categorical comparison detected. Bar chart available.",
     "stacked_bar_chart":  "Categorical data with subcategories detected.",
     "pie_chart":          "Part-to-whole relationship detected (≤ 6 categories).",
-    "scatter_chart":      "Multiple numeric variables detected — correlation analysis recommended.",
-    "heatmap":            "Multiple metrics (≥ 3) detected — correlation heatmap recommended.",
+    "scatter_chart":      "Multiple numeric variables detected — correlation analysis available.",
+    "heatmap":            "Multiple metrics (≥ 3) detected — correlation heatmap available.",
     "executive_summary":  "High-level narrative summary for executive stakeholders.",
     "table":              "Row-level operational records for granular monitoring.",
     "status_summary":     "Real-time status overview for operational monitoring.",
@@ -91,10 +88,17 @@ _CHART_REASONS: dict[str, str] = {
 }
 
 # Charts ChartRecommender is allowed to add per dashboard type.
-_ALLOWED_RECOMMENDED: dict[str, set[str]] = {
-    "strategic":   {"line_chart", "area_chart", "bar_chart", "pie_chart"},
-    "operational": {"bar_chart", "stacked_bar_chart", "line_chart"},
-    "analytical":  {"scatter_chart", "line_chart", "area_chart"},
+_ALLOWED_RECOMMENDED = {
+    "strategic": {
+        "scatter_chart"
+    },
+    "operational": {
+        "pie_chart"
+    },
+    "analytical": {
+        "bar_chart",
+        "stacked_bar_chart"
+    },
 }
 
 _MAX_SUPPLEMENTAL = 3  # cap on how many recommender charts can be added
@@ -121,7 +125,7 @@ def _make_kpi(metric: str, title: str | None = None) -> dict[str, Any]:
         "type":     "kpi_card",
         "metric":   metric,
         "title":    title or f"Total {metric}",
-        "required": True,
+        "required": False,  # Changed to False: do not render initially
         "reason":   _reason("kpi_card"),
         "style": {
             "icon":       "trending_up",
@@ -148,7 +152,7 @@ def _set_priority(chart: dict[str, Any], pmap: dict[str, int]) -> dict[str, Any]
 
 
 def _deduplicate(charts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep the first (required) occurrence of each chart type."""
+    """Keep the first occurrence of each chart type."""
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
     for chart in charts:
@@ -160,9 +164,6 @@ def _deduplicate(charts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------------------
 # STRATEGIC DASHBOARD BUILDER
-# Purpose : Executives, founders, decision-makers.
-# Focus   : Growth trends, market distribution, long-term performance.
-# Required: KPI → Line → Area → Bar → Pie
 # ---------------------------------------------------------------------------
 
 def _build_strategic(
@@ -180,97 +181,106 @@ def _build_strategic(
 
     # 1. KPI Card
     charts.append(_make_kpi(priority_metric))
-    reasoning.append(f"[Required] kpi_card: {_reason('kpi_card')}")
+    reasoning.append(f"[Available] kpi_card: {_reason('kpi_card')}")
 
-    # 2. Line Chart — long-term growth trend
+    # 2. Line Chart
     charts.append({
         "type":     "line_chart",
         "metric":   priority_metric,
         "title":    f"{priority_metric} Growth Trend",
         "subtitle": "Long-term performance trajectory",
-        "required": True,
+        "required": False,  # Changed to False: do not render initially
         "reason":   _reason("line_chart"),
     })
-    reasoning.append(f"[Required] line_chart: {_reason('line_chart')}")
+    reasoning.append(f"[Available] line_chart: {_reason('line_chart')}")
 
-    # 3. Area Chart — volume + trend emphasis
+    # 3. Area Chart
     charts.append({
         "type":     "area_chart",
         "metric":   priority_metric,
         "title":    f"{priority_metric} Cumulative Volume",
         "subtitle": "Trend and volume over time",
-        "required": True,
+        "required": False,  # Changed to False: do not render initially
         "reason":   _reason("area_chart"),
     })
-    reasoning.append(f"[Required] area_chart: {_reason('area_chart')}")
+    reasoning.append(f"[Available] area_chart: {_reason('area_chart')}")
 
-    # 4. Bar Chart — segment comparison
+    # 4. Bar Chart
     charts.append({
         "type":      "bar_chart",
         "metric":    priority_metric,
         "dimension": dimension,
         "title":     f"{priority_metric} by {dimension}" if dimension else f"{priority_metric} by Segment",
         "subtitle":  "Performance across business segments",
-        "required":  True,
+        "required":  False,  # Changed to False: do not render initially
         "reason":    _reason("bar_chart"),
     })
-    reasoning.append(f"[Required] bar_chart: {_reason('bar_chart')}")
+    reasoning.append(f"[Available] bar_chart: {_reason('bar_chart')}")
 
-    # 5. Pie Chart — market share / distribution (≤ 6 categories only)
-    if dimension and 0 < category_count <= 6:
+    # 5. Pie Chart — Defensive conditional handling with safe element separation
+    if dimension and category_count <= 6:
         charts.append({
             "type":      "pie_chart",
             "metric":    priority_metric,
             "dimension": dimension,
             "title":     f"{priority_metric} Market Share",
             "subtitle":  f"Proportional distribution by {dimension}",
-            "required":  True,
+            "required":  False,  # Changed to False: do not render initially
             "reason":    _reason("pie_chart"),
         })
-        reasoning.append(f"[Required] pie_chart: {_reason('pie_chart')}")
-    elif category_count > 6:
+        reasoning.append(f"[Available] pie_chart: {_reason('pie_chart')}")
+        
+    elif dimension and category_count > 6:
+        charts.append({
+            "type":      "pie_chart",
+            "metric":    priority_metric,
+            "dimension": dimension,
+            "title":     f"{priority_metric} Top Distributions",
+            "subtitle":  f"Top segments breakdown by {dimension}",
+            "required":  False,  # Changed to False: do not render initially
+            "reason":    "Strategic allocation choice. High category count elements detected.",
+        })
         reasoning.append(
-            f"[Skipped] pie_chart: {category_count} categories exceed the ≤ 6 limit — "
-            "bar_chart covers this comparison."
+            f"[Priority Fallback] pie_chart: {category_count} categories exceed clean visual limit (<= 6). "
+            "Pie spec preserved as optional component layout structure."
         )
+        
     else:
-        reasoning.append(
-            "[Skipped] pie_chart: No categorical dimension with known cardinality available."
-        )
+        charts.append({
+            "type":      "pie_chart",
+            "metric":    priority_metric,
+            "dimension": "Total Dataset Breakdown",
+            "title":     f"{priority_metric} Distribution Summary",
+            "subtitle":  "Overall composition summary",
+            "required":  False,  # Changed to False: do not render initially
+            "reason":    "Pie chart spec generation fallback choice for strategic template grid.",
+        })
+        reasoning.append("[Forced Fallback] pie_chart: Generated using metric data index as no text dimension exists.")
 
-    # 6. Executive Summary — multi-metric narrative (optional)
+    # 6. Executive Summary
     if len(metrics) > 1:
         charts.append({
             "type":     "executive_summary",
             "title":    "Executive Overview",
             "subtitle": "Aggregated KPI narrative for leadership",
             "metrics":  metrics[:5],
-            "required": False,
+            "required": False,  # Match visibility criteria
             "reason":   _reason("executive_summary"),
         })
         reasoning.append(f"[Optional] executive_summary: {_reason('executive_summary')}")
 
     # Insights
-    insights.append(
-        "Strategic dashboard emphasises executive KPIs, growth trends, and market distribution."
-    )
+    insights.append("Strategic dashboard design parameters defined. Interactive chart toggles available.")
     if has_time:
-        insights.append(
-            "Time dimension detected — line and area charts reflect chronological growth trajectory."
-        )
+        insights.append("Time dimension indexed — chronological growth structures are prepared for display.")
     if len(metrics) > 1:
-        insights.append(
-            f"{len(metrics)} metrics found — executive summary will consolidate all key figures."
-        )
+        insights.append(f"{len(metrics)} metrics registered — executive summary metrics structured successfully.")
 
     return charts, reasoning, insights
 
 
 # ---------------------------------------------------------------------------
 # OPERATIONAL DASHBOARD BUILDER
-# Purpose : Daily ops, process monitoring, real-time activity.
-# Focus   : Status monitoring, workflow tracking, bottleneck detection.
-# Required: KPI → Bar → Stacked Bar → Line
 # ---------------------------------------------------------------------------
 
 def _build_operational(
@@ -287,23 +297,23 @@ def _build_operational(
     dimension     = dimensions[0] if dimensions else None
     sub_dimension = dimensions[1] if len(dimensions) > 1 else dimension
 
-    # 1. KPI Card — live operational pulse
+    # 1. KPI Card
     charts.append(_make_kpi(priority_metric, f"{priority_metric} — Today"))
-    reasoning.append(f"[Required] kpi_card: {_reason('kpi_card')}")
+    reasoning.append(f"[Available] kpi_card: {_reason('kpi_card')}")
 
-    # 2. Bar Chart — category-level operational performance
+    # 2. Bar Chart
     charts.append({
         "type":      "bar_chart",
         "metric":    priority_metric,
         "dimension": dimension,
         "title":     f"{priority_metric} by {dimension}" if dimension else f"{priority_metric} by Process",
         "subtitle":  "Operational performance comparison by category",
-        "required":  True,
+        "required":  False,  # Changed to False: do not render initially
         "reason":    _reason("bar_chart"),
     })
-    reasoning.append(f"[Required] bar_chart: {_reason('bar_chart')}")
+    reasoning.append(f"[Available] bar_chart: {_reason('bar_chart')}")
 
-    # 3. Stacked Bar Chart — subcategory composition / bottleneck visibility
+    # 3. Stacked Bar Chart
     charts.append({
         "type":          "stacked_bar_chart",
         "metric":        priority_metric,
@@ -311,23 +321,23 @@ def _build_operational(
         "sub_dimension": sub_dimension,
         "title":         f"{priority_metric} Composition by Subcategory",
         "subtitle":      "Process breakdown and bottleneck identification",
-        "required":      True,
+        "required":      False,  # Changed to False: do not render initially
         "reason":        _reason("stacked_bar_chart"),
     })
-    reasoning.append(f"[Required] stacked_bar_chart: {_reason('stacked_bar_chart')}")
+    reasoning.append(f"[Available] stacked_bar_chart: {_reason('stacked_bar_chart')}")
 
-    # 4. Line Chart — activity throughput over time
+    # 4. Line Chart
     charts.append({
         "type":     "line_chart",
         "metric":   priority_metric,
         "title":    f"{priority_metric} Activity Over Time",
         "subtitle": "Workflow volume and throughput monitoring",
-        "required": True,
+        "required": False,  # Changed to False: do not render initially
         "reason":   _reason("line_chart"),
     })
-    reasoning.append(f"[Required] line_chart: {_reason('line_chart')}")
+    reasoning.append(f"[Available] line_chart: {_reason('line_chart')}")
 
-    # 5. Status Summary — real-time process health (optional)
+    # 5. Status Summary
     charts.append({
         "type":     "status_summary",
         "title":    "Operations Health Overview",
@@ -338,7 +348,7 @@ def _build_operational(
     })
     reasoning.append(f"[Optional] status_summary: {_reason('status_summary')}")
 
-    # 6. Record Count — data volume awareness (optional)
+    # 6. Record Count
     charts.append({
         "type":     "record_count",
         "title":    "Total Records Processed",
@@ -349,7 +359,7 @@ def _build_operational(
     })
     reasoning.append(f"[Optional] record_count: {_reason('record_count')}")
 
-    # 7. Table — granular row-level drill-down (optional)
+    # 7. Table
     charts.append({
         "type":     "table",
         "title":    "Operational Records",
@@ -361,28 +371,15 @@ def _build_operational(
     reasoning.append(f"[Optional] table: {_reason('table')}")
 
     # Insights
-    insights.append(
-        "Operational dashboard focuses on real-time monitoring, workflow throughput, "
-        "and process bottleneck detection."
-    )
+    insights.append("Operational dashboard pipeline configured. Content rendering scheduled on-demand.")
     if has_time:
-        insights.append(
-            "Time dimension detected — line chart reflects activity throughput over time."
-        )
-    if len(dimensions) < 2:
-        insights.append(
-            "Only one categorical dimension found — stacked bar chart uses the same dimension "
-            "for grouping and stacking. Add a second dimension for richer composition analysis."
-        )
+        insights.append("Time metrics established — chronological activity throughput trends are accessible.")
 
     return charts, reasoning, insights
 
 
 # ---------------------------------------------------------------------------
 # ANALYTICAL DASHBOARD BUILDER
-# Purpose : Data scientists, analysts, exploratory research.
-# Focus   : Correlations, outliers, distributions, pattern discovery.
-# Required: Scatter → KPI → Line → Area
 # ---------------------------------------------------------------------------
 
 def _build_analytical(
@@ -398,7 +395,7 @@ def _build_analytical(
 
     dimension = dimensions[0] if dimensions else None
 
-    # 1. Scatter Chart — primary correlation (needs ≥ 2 metrics)
+    # 1. Scatter Chart
     if len(metrics) >= 2:
         charts.append({
             "type":     "scatter_chart",
@@ -407,42 +404,40 @@ def _build_analytical(
             "color_by": dimension,
             "title":    f"{metrics[0]} vs {metrics[1]}",
             "subtitle": "Primary correlation and outlier detection",
-            "required": True,
+            "required": False,  # Changed to False: do not render initially
             "reason":   _reason("scatter_chart"),
         })
-        reasoning.append(f"[Required] scatter_chart: {_reason('scatter_chart')}")
+        reasoning.append(f"[Available] scatter_chart: {_reason('scatter_chart')}")
     else:
-        reasoning.append(
-            f"[Skipped] scatter_chart: Requires ≥ 2 numeric metrics — only {len(metrics)} found."
-        )
+        reasoning.append(f"[Skipped] scatter_chart: Requires >= 2 metrics — only {len(metrics)} found.")
 
-    # 2. KPI Card — anchor summary
+    # 2. KPI Card
     charts.append(_make_kpi(priority_metric, f"{priority_metric} — Summary"))
-    reasoning.append(f"[Required] kpi_card: {_reason('kpi_card')}")
+    reasoning.append(f"[Available] kpi_card: {_reason('kpi_card')}")
 
-    # 3. Line Chart — temporal or index-based pattern detection
+    # 3. Line Chart
     charts.append({
         "type":     "line_chart",
         "metric":   priority_metric,
         "title":    f"{priority_metric} Trend Analysis",
         "subtitle": "Pattern detection over time or sequence index",
-        "required": True,
+        "required": False,  # Changed to False: do not render initially
         "reason":   _reason("line_chart"),
     })
-    reasoning.append(f"[Required] line_chart: {_reason('line_chart')}")
+    reasoning.append(f"[Available] line_chart: {_reason('line_chart')}")
 
-    # 4. Area Chart — cumulative volume / distribution shape
+    # 4. Area Chart
     charts.append({
         "type":     "area_chart",
         "metric":   priority_metric,
         "title":    f"{priority_metric} Distribution Shape",
         "subtitle": "Cumulative volume and accumulation pattern",
-        "required": True,
+        "required": False,  # Changed to False: do not render initially
         "reason":   _reason("area_chart"),
     })
-    reasoning.append(f"[Required] area_chart: {_reason('area_chart')}")
+    reasoning.append(f"[Available] area_chart: {_reason('area_chart')}")
 
-    # 5. Heatmap — multi-metric correlation matrix (needs ≥ 3 metrics)
+    # 5. Heatmap
     if len(metrics) >= 3:
         charts.append({
             "type":     "heatmap",
@@ -454,11 +449,9 @@ def _build_analytical(
         })
         reasoning.append(f"[Optional] heatmap: {_reason('heatmap')}")
     else:
-        reasoning.append(
-            f"[Skipped] heatmap: Requires ≥ 3 metrics — only {len(metrics)} found."
-        )
+        reasoning.append(f"[Skipped] heatmap: Requires >= 3 metrics — only {len(metrics)} found.")
 
-    # 6. Secondary Scatter — additional metric pair exploration (needs ≥ 3 metrics)
+    # 6. Secondary Scatter
     if len(metrics) >= 3:
         charts.append({
             "type":     "scatter_chart",
@@ -470,30 +463,10 @@ def _build_analytical(
             "required": False,
             "reason":   "Additional metric pair for deeper correlation exploration.",
         })
-        reasoning.append(
-            f"[Optional] scatter_chart ({metrics[0]} vs {metrics[2]}): "
-            "Second metric pair for extended correlation analysis."
-        )
+        reasoning.append(f"[Optional] scatter_chart ({metrics[0]} vs {metrics[2]}): Extended tracking exploration.")
 
     # Insights
-    insights.append(
-        "Analytical dashboard prioritises correlation discovery, outlier detection, "
-        "and multi-metric pattern analysis."
-    )
-    if len(metrics) < 2:
-        insights.append(
-            "Warning: scatter chart requires ≥ 2 metrics; heatmap requires ≥ 3. "
-            "Provide additional numeric columns for full analytical capability."
-        )
-    if has_time:
-        insights.append(
-            "Time dimension detected — line and area charts reflect temporal patterns and trends."
-        )
-    if len(metrics) >= 3:
-        insights.append(
-            f"{len(metrics)} metrics found — correlation heatmap will expose "
-            "pairwise relationships across all key variables."
-        )
+    insights.append("Analytical visualization layers parsed successfully. Charts ready for client initialization.")
 
     return charts, reasoning, insights
 
@@ -505,21 +478,8 @@ def _build_analytical(
 class DashboardGenerator:
     """
     Generates a type-specific dashboard blueprint from a DataFrame and schema.
-
-    Each dashboard type (strategic / operational / analytical) has its own
-    dedicated builder function that produces a DISTINCT chart selection,
-    tailored titles, subtitles, and insights.  No two dashboard types share
-    the same chart list.
-
-    Blueprint output keys
-    ---------------------
-    dashboard_type  : str
-    theme           : dict   — global visual design tokens
-    selected_charts : list   — ordered chart specs (type, title, subtitle,
-                               reason, priority, required, style)
-    chart_priority  : list   — [{priority, type, title, required}, …]
-    reasoning       : list   — explanation for every included/skipped chart
-    insights        : list   — domain-specific contextual observations
+    Every chart generated here launches with '"required": False' to prevent active,
+    unprompted initial browser loading across all dashboard variants.
     """
 
     _BUILDERS = {
@@ -535,20 +495,6 @@ class DashboardGenerator:
         profile: dict,
         dashboard_type: str,
     ) -> dict[str, Any]:
-        """
-        Parameters
-        ----------
-        df             : pandas DataFrame (passed to ChartRecommender)
-        schema         : {
-                           metric         : list[str],
-                           dimension      : list[str],
-                           time           : str | None,
-                           priority_metric: str | None,
-                           category_count : int,        # cardinality of first dimension
-                         }
-        profile        : dataset characteristics (row_count, sparsity, …)
-        dashboard_type : 'strategic' | 'operational' | 'analytical'
-        """
         metrics         = schema.get("metric", [])
         dimensions      = schema.get("dimension", [])
         has_time        = bool(schema.get("time"))
@@ -582,9 +528,7 @@ class DashboardGenerator:
 
         pmap = _priority_map(dashboard_type)
 
-        # ------------------------------------------------------------------
         # STEP 1 — Type-specific chart builder
-        # ------------------------------------------------------------------
         builder = DashboardGenerator._BUILDERS[dashboard_type]
         charts, reasoning, insights = builder(
             metrics         = metrics,
@@ -594,9 +538,7 @@ class DashboardGenerator:
             category_count  = category_count,
         )
 
-        # ------------------------------------------------------------------
         # STEP 2 — ChartRecommender supplements (filtered, capped)
-        # ------------------------------------------------------------------
         allowed = _ALLOWED_RECOMMENDED.get(dashboard_type, set())
         if allowed and df is not None:
             try:
@@ -616,23 +558,19 @@ class DashboardGenerator:
                     rec["reason"]   = _CHART_REASONS.get(
                         ctype, f"Recommended for {dashboard_type} dashboard."
                     )
-                    rec["required"] = False
+                    rec["required"] = False  # Keep uniform with initial collapsed visibility configuration
                     charts.append(rec)
                     existing_types.add(ctype)
                     reasoning.append(f"[Recommended] {ctype}: {rec['reason']}")
                     supplemental += 1
 
-        # ------------------------------------------------------------------
         # STEP 3 — Deduplicate → priorities → styles → sort
-        # ------------------------------------------------------------------
         charts = _deduplicate(charts)
         charts = [_set_priority(c, pmap) for c in charts]
         charts = [_apply_style(c) for c in charts]
         charts.sort(key=lambda c: c["priority"])
 
-        # ------------------------------------------------------------------
         # STEP 4 — Compact priority summary
-        # ------------------------------------------------------------------
         chart_priority = [
             {
                 "priority": c["priority"],

@@ -33,12 +33,11 @@ export default function ChartRenderer({
 
   switch (chart.type) {
     case "bar_chart":
-    case "grouped_bar":
-    case "stacked_bar":
+    case "grouped_bar_chart":
+    case "stacked_bar_chart":
     case "line_chart":
     case "area_chart":
     case "scatter_chart":
-    case "bubble_chart":
       return <BarRenderer chart={chart} data={data} />;
 
     case "pie_chart":

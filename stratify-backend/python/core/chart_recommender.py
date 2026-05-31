@@ -36,9 +36,6 @@ class ChartRecommender:
             "chart": {"type": "<chart_type>", ...},
             "score": <int 0-100>,
         }
-
-    A fallback signature ``analyze(df, numeric_cols)`` is also supported for
-    legacy analyzers that do not accept ``categorical_cols``.
     """
 
     # Registration order does NOT affect ranking — score determines priority.
@@ -86,7 +83,14 @@ class ChartRecommender:
         unique    = ChartRecommender._deduplicate(ranked)
         truncated = unique[:limit]
 
-        return [rec["chart"] for rec in truncated]
+        out_charts: list[dict[str, Any]] = []
+        for rec in truncated:
+            chart_config = rec["chart"]
+            # Force initial collapsed visibility state directly from recommendation source
+            chart_config["required"] = False
+            out_charts.append(chart_config)
+
+        return out_charts
 
     # -----------------------------------------------------------------------
     # PRIVATE HELPERS
@@ -100,13 +104,7 @@ class ChartRecommender:
     ) -> list[_AnalyzerResult]:
         """
         Call every registered analyzer and collect valid results.
-
-        Two call signatures are attempted in order:
-          1. Full:     analyze(df, numeric_cols, categorical_cols)
-          2. Fallback: analyze(df, numeric_cols)
-
-        Errors from individual analyzers are logged and skipped so a single
-        broken analyzer cannot prevent the rest from running.
+        Errors from individual analyzers are logged and skipped.
         """
         results: list[_AnalyzerResult] = []
 
