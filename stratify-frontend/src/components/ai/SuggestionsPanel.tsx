@@ -13,30 +13,29 @@ type Props = {
 };
 
 export default function SuggestionsPanel({ insights, onAction }: Props) {
+  // Isolate targeted visualization structural recommendation targets
   const recommendations = insights.filter(i => i.type === "recommendation");
 
   if (recommendations.length === 0) return null;
 
   return (
-    <div className="p-3 border-t">
-
-      <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-gray-500">
-        <Sparkles size={14} />
-        Suggestions
+    <div className="p-3 border-t border-gray-100 bg-white">
+      <div className="flex items-center gap-1.5 mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+        <Sparkles size={12} className="text-indigo-500" />
+        Automated Board Recommendations
       </div>
 
-      <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
         {recommendations.map((item) => (
           <button
             key={item.id}
             onClick={() => item.action && onAction(item.action)}
-            className="w-full text-left text-xs p-2 bg-gray-50 rounded hover:bg-indigo-50"
+            className="text-left text-[11px] font-medium px-2.5 py-1.5 bg-gray-50 border border-gray-100 text-gray-700 rounded-lg hover:bg-indigo-50/50 hover:border-indigo-200 hover:text-indigo-600 transition-all"
           >
             {item.context_text}
           </button>
         ))}
       </div>
-
     </div>
   );
 }

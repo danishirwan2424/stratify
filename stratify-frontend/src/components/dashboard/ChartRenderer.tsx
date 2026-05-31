@@ -19,6 +19,7 @@ export default function ChartRenderer({
   chart,
   data,
 }: Props) {
+  // Guard check for safely rendering base structural properties
   if (!chart || !data) return null;
 
   if (chart.rendererCompatible === false) {
