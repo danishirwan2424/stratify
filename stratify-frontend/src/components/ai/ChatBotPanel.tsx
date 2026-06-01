@@ -4,6 +4,7 @@ import {
   Lightbulb, BarChart2, Zap, ChevronRight, Sparkles,
   ArrowUpRight, Info, MessageSquare, Table
 } from "lucide-react";
+import myCursorIcon from '../../assets/STRATIFY_2.svg'; // or .svg
 import type { Dashboard, Action } from "../../pages/dashboard/DashboardPage";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -263,18 +264,26 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
 
             {/* Render exactly one large intelligence card container with our FormattedMessage system parser */}
             {!insightsLoading && summaryCard && (
-              <div className="bg-white rounded-xl border border-gray-200/70 p-5 shadow-sm transition-all text-[12px] leading-relaxed text-gray-700">
-                <div className="flex items-center gap-2 mb-3 pb-3 border-b border-gray-100">
-                  <div className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <div className="relative overflow-hidden bg-gradient-to-br from-white via-gray-50              to-gray-100/90 rounded-2xl p-5 text-[12px] leading-relaxed text-gray-700 transition-all              duration-300 border border-white/70 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.05),             0_16px_24px_-4px_rgba(0,0,0,0.08)] hover:shadow-[0_10px_15px_-3px_rgba(0,0,0,0.08),            0_25px_35px_-10px_rgba(0,0,0,0.15)] hover:-translate-y-1 active:translate-y-0">
+                        
+              {/* Apple Gloss/Reflection Overlay */}
+              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/            30 pointer-events-none" />
+                        
+              {/* Card Content Wrapper (relative z-10 keeps it above the gloss overlay) */}
+              <div className="relative z-10">
+                <div className="flex items-center gap-2 mb-3 pb-3 border-b border-gray-200/50">
+                  <div className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center              justify-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)]">
                     <Zap size={11} />
                   </div>
                   <h2 className="text-[13px] font-bold text-gray-900">{summaryCard.title}</h2>
                 </div>
-                
+                        
                 <div className="space-y-2">
                   <FormattedMessage text={summaryCard.content} isUser={false} />
                 </div>
               </div>
+                        
+            </div>
             )}
           </div>
         )}
@@ -348,36 +357,51 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
       </div>
 
       {/* ── Input ── */}
-      <div className="p-3 border-t border-gray-100 bg-white shrink-0">
-        <div className="flex gap-2 items-end bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 transition-all focus-within:bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-          <textarea
-            ref={textareaRef}
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${e.target.scrollHeight}px`;
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-              }
-            }}
-            placeholder="Ask about this dashboard data…"
-            rows={1}
-            disabled={sending}
-            className="flex-1 resize-none overflow-y-auto bg-transparent min-h-[22px] max-h-[100px] text-[12px] leading-relaxed text-gray-800 placeholder:text-gray-400 focus:outline-none"
-          />
-          <button
-            onClick={() => sendMessage()}
-            disabled={sending || !input.trim()}
-            className="shrink-0 w-7 h-7 flex items-center justify-center bg-indigo-600 rounded-lg text-white hover:bg-indigo-700 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-sm mb-0.5"
-          >
-            {sending ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-          </button>
-        </div>
-      </div>
+<div className="p-3 border-t border-gray-100 bg-white shrink-0">
+  {/* Changed items-end to items-center */}
+  <div className="flex gap-2 items-center bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 transition-all focus-within:bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
+    <textarea
+      ref={textareaRef}
+      value={input}
+      onChange={(e) => {
+        setInput(e.target.value);
+        e.target.style.height = "auto";
+        e.target.style.height = `${e.target.scrollHeight}px`;
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      }}
+      placeholder="Ask Stratify"
+      rows={1}
+      disabled={sending}
+      className="flex-1 resize-none overflow-y-auto bg-transparent mb-[0.5px] min-h-[22px] max-h-[100px] text-[12px] leading-relaxed text-gray-800 placeholder:text-gray-400 focus:outline-none"
+    />
+<button
+  onClick={() => sendMessage()}
+  disabled={sending || !input.trim()}
+  className="relative overflow-hidden shrink-0 w-8 h-8 flex items-center justify-center bg-gradient-to-b from-[#6366f1] via-[#4f46e5] to-[#4338ca] rounded-xl text-white hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all border border-white/20 shadow-[0_2px_4px_rgba(0,0,0,0.1),0_4px_12px_rgba(79,70,229,0.3)]"
+>
+  {/* Inner Gloss Layer */}
+  <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/25 pointer-events-none" />
+
+  {/* Content */}
+  <div className="relative z-10">
+    {sending ? (
+      <Loader2 size={14} className="animate-spin text-white/80" />
+    ) : (
+      <img 
+        src={myCursorIcon} 
+        alt="Send" 
+        className="w-4 h-4 object-contain select-none pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]" 
+      />
+    )}
+  </div>
+</button>
+  </div>
+</div>
     </div>
   );
 }
@@ -410,18 +434,27 @@ function ChatBubble({ message }: { message: Message }) {
         </div>
       )}
 
-      <div
-        className={`
-          max-w-[92%] px-3.5 py-2.5 rounded-2xl text-[12px] leading-relaxed shadow-sm
-          ${isUser
-            ? "bg-indigo-600 text-white rounded-tr-sm"
-            : "bg-white text-gray-800 rounded-tl-sm border border-gray-200/70"
-          }
-          ${message.hasTableData ? "w-full max-w-full overflow-x-auto" : ""}
-        `}
-      >
-        <FormattedMessage text={message.text} isUser={isUser} />
-      </div>
+<div
+  className={`
+    relative overflow-hidden max-w-[92%] px-3.5 py-2.5 rounded-2xl text-[12px] leading-relaxed transition-all duration-200
+    ${isUser
+      ? "bg-gradient-to-br from-indigo-500 via-indigo-600 to-indigo-700 text-white rounded-tr-sm border border-indigo-400/30 shadow-[0_3px_5px_-1px_rgba(79,70,229,0.15),0_8px_16px_-4px_rgba(79,70,229,0.25)]"
+      : "bg-gradient-to-br from-white via-gray-50 to-gray-100/95 text-gray-800 rounded-tl-sm border border-white/80 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.04),0_12px_20px_-4px_rgba(0,0,0,0.08)]"
+    }
+    ${message.hasTableData ? "w-full max-w-full overflow-x-auto" : ""}
+  `}
+>
+  {/* Apple Gloss / Light Reflection Overlay */}
+  <div className={`
+    absolute inset-0 pointer-events-none bg-gradient-to-tr from-transparent via-white/5 
+    ${isUser ? "to-white/25" : "to-white/40"}
+  `} />
+
+  {/* Text Content Wrapper */}
+  <div className="relative z-10">
+    <FormattedMessage text={message.text} isUser={isUser} />
+  </div>
+</div>
 
       {message.timestamp && (
         <span className="text-[9px] text-gray-300 px-1 font-medium">{formatTime(message.timestamp)}</span>

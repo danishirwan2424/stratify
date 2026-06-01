@@ -9,6 +9,9 @@ class PieAnalyzer:
         if df.empty or not numeric_cols or not categorical_cols:
             return None
 
+        # Work on a copy of the dataframe to avoid setting values on a slice/view warning
+        working_df = df.copy()
+
         best_category: Optional[str] = None
         best_metric: Optional[str] = None
         highest_score: float = -1.0
@@ -16,23 +19,32 @@ class PieAnalyzer:
         optimized_target_df: Optional[pd.DataFrame] = None
 
         for cat in categorical_cols:
+            # ── IMPLEMENTATION FIX 1: STRING DEDUPLICATION & TRIM ────────────────
+            # Force everything to strings and strip whitespace to merge accidental duplicates
+            working_df[cat] = working_df[cat].astype(str).str.strip()
+
             # Quick check on the Series to avoid looping over useless category dimensions
-            unique_count = df[cat].dropna().nunique()
+            unique_count = working_df[cat].dropna().nunique()
             if unique_count <= 1:
                 continue
                 
             for metric in numeric_cols:
                 # 1. VALIDATION BOUNDARIES: Check for illegal values (Pies can't show negatives)
-                if (df[metric] < 0).any():
+                if (working_df[metric] < 0).any():
                     continue
                 
-                total_sum = df[metric].sum()
+                total_sum = working_df[metric].sum()
                 if total_sum <= 0:
                     continue
 
                 # 2. AGGREGATE SAMPLES: Compute group sums and clean missing categories
-                agg_df = df.groupby(cat, as_index=False)[metric].sum()
-                agg_df = agg_df.dropna().sort_values(by=metric, ascending=False)
+                agg_df = working_df.groupby(cat, as_index=False)[metric].sum()
+                agg_df = agg_df.dropna()
+                
+                # ── IMPLEMENTATION FIX 2: REMOVE ZERO SUMS ───────────────────────
+                # Slices with a value of 0 should not be passed to a pie chart visual
+                agg_df = agg_df[agg_df[metric] > 0]
+                agg_df = agg_df.sort_values(by=metric, ascending=False)
                 
                 valid_slices = len(agg_df)
                 if valid_slices <= 1:
@@ -46,7 +58,7 @@ class PieAnalyzer:
                 elif valid_slices <= 25:
                     score = 60  # Acceptable when grouped down with a rollup strategy
                 else:
-                    score = 15  # Block completely. Pie/Donut visuals are illegible here.
+                    score = 15  # Block completely. Pie visuals are illegible here.
 
                 # Keep track of the highest scoring data combination
                 if score > highest_score:
@@ -84,14 +96,14 @@ class PieAnalyzer:
 
         # 5. GENERATE FINAL ENGINE COMPONENT CONFIGURATION BLUEPRINT
         chart_config = {
-            "type": "donut_chart",
+            "type": "pie_chart",
             "x": best_category,
             "y": best_metric,
             "title": f"{best_metric} Total Distribution by {best_category}",
             "aggregated_data": chart_ready_data,
             "features": {
                 "show_percentages": True,
-                "donut_hole": True,
+                "donut_hole": False,
                 "sort_slices": "descending",
                 "total_slices_detected": final_unique_count
             }

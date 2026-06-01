@@ -3,10 +3,13 @@
 from datetime import datetime
 import json
 import os
+import sys
 import traceback
 import re
 from typing import Optional
+import anyio
 
+# Continue with your other third-party imports...
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -21,6 +24,19 @@ from python.core.data_profiler import DataProfiler
 from python.core.engine import Engine
 from python.core.parser import Parser
 from python.services.excel_service import ExcelService
+
+# (Make sure to remove the old patch code you had down around lines 30-40!)
+
+
+# 1. Dynamically find the absolute path of the directory containing main.py
+current_dir = os.path.dirname(os.path.abspath(__file__))
+
+# 2. Force append it to Python's module lookup array if it isn't there
+if current_dir not in sys.path:
+    sys.path.insert(0, current_dir)
+
+# Now, your existing import will execute without any hitches:
+from python.core.ai_chat import process_ai_query
 
 load_dotenv()
 
@@ -78,12 +94,6 @@ def sanitize_records(records: list[dict]) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Gives Information To Charts
 # ---------------------------------------------------------------------------
-import anyio
-from fastapi import HTTPException
-import json
-import os
-import traceback
-from datetime import datetime
 
 async def process_upload(
     file: UploadFile,
@@ -91,27 +101,20 @@ async def process_upload(
     project_type: str,
     user_id: int,
 ):
-    # Get raw connection - assumed to be pooling or lifecycle managed
     conn = get_db_connection()
     cursor = conn.cursor()
 
     try:
-        # 1. READ AND STREAM FILE I/O (Asynchronously offload heavy disk writes)
+        # 1. READ AND STREAM FILE I/O
         file_path = await ExcelService.save_file(file)
-        
-        # Offload Pandas parsing from the main event loop to a worker thread pool
         df = await anyio.to_thread.run_sync(ExcelService.read_excel, file_path)
 
-        # 2. AUTO-TRANSPOSE DETECTOR (Handles Scenario 2: Sideways Data Sheets)
-        # If headers are numeric indices but values look like strings or true metrics
+        # 2. AUTO-TRANSPOSE DETECTOR
         if len(df.columns) > 0 and all(isinstance(col, (int, float)) or str(col).isdigit() for col in df.columns):
-            # Rotate matrix axes and reset indices
             df = df.T.reset_index()
-            # Set the new headers from the first row data elements
             df.columns = df.iloc[0]
             df = df[1:].reset_index(drop=True)
 
-        # Offload computationally heavy data framing steps to threads
         df = await anyio.to_thread.run_sync(clean_dataframe, df)
         schema = await anyio.to_thread.run_sync(Parser.analyze_dataframe, df)
         profile = await anyio.to_thread.run_sync(DataProfiler.profile, df, schema)
@@ -120,29 +123,48 @@ async def process_upload(
         auto = ChartRecommender.recommend(df)
         dashboard = DashboardGenerator.generate(df, schema, profile, project_type)
 
-        if auto:
-            existing_charts = dashboard.get("charts", [])
-            existing_types = {c.get("type") for c in existing_charts}
+        existing_charts = dashboard.get("charts", [])
+        existing_types = {c.get("type") for c in existing_charts}
 
+        # Merge new auto-recommended charts if they don't exist yet
+        if auto:
             for c in auto:
                 if c["type"] not in existing_types:
                     c["required"] = False
-                    
-                    # Target explicit distribution visual charts
-                    if c["type"] in ["pie_chart", "donut_chart"] and "x" in c and "y" in c:
-                        cat_col = c["x"]
-                        num_col = c["y"]
-                        
-                        # Guard against structural mismatches or missing columns
-                        if cat_col in df.columns and num_col in df.columns:
-                            grouped_df = df.groupby(cat_col, as_index=False)[num_col].sum()
-                            grouped_df = grouped_df.sort_values(by=num_col, ascending=False)
-                            c["aggregated_data"] = sanitize_records(grouped_df.to_dict(orient="records"))
-                    
                     existing_charts.append(c)
                     existing_types.add(c["type"])
 
-            dashboard["charts"] = existing_charts
+        # 🔥 CRITICAL FIX: Loop through ALL final charts safely to calculate metrics
+        for c in existing_charts:
+            if c.get("type") in ["pie_chart", "donut_chart"] and "x" in c and "y" in c:
+                # Only aggregate if the payload doesn't already have it computed
+                if "aggregated_data" not in c or not c["aggregated_data"]:
+                    cat_col = c["x"]
+                    num_col = c["y"]
+                    
+                    if cat_col in df.columns and num_col in df.columns:
+                        # Clean accidental string whitespaces
+                        df[cat_col] = df[cat_col].astype(str).str.strip()
+                        grouped_df = df.groupby(cat_col, as_index=False)[num_col].sum()
+                        
+                        # Filter out zero/negative matrix rows and sort descending
+                        grouped_df = grouped_df[grouped_df[num_col] > 0]
+                        grouped_df = grouped_df.sort_values(by=num_col, ascending=False)
+                        
+                        # Apply layout limits (Top 5 + Rollup)
+                        if len(grouped_df) > 6:
+                            top_df = grouped_df.head(5).copy()
+                            other_df = grouped_df.tail(len(grouped_df) - 5)
+                            other_sum = other_df[num_col].sum()
+                            
+                            other_row = pd.DataFrame([{cat_col: "Other Categories", num_col: other_sum}])
+                            final_df = pd.concat([top_df, other_row], ignore_index=True)
+                        else:
+                            final_df = grouped_df
+                            
+                        c["aggregated_data"] = sanitize_records(final_df.to_dict(orient="records"))
+
+        dashboard["charts"] = existing_charts
 
         # 4. PARSE FILENAME METADATA
         file_type = "csv"
@@ -151,10 +173,9 @@ async def process_upload(
             if ext in ["csv", "json", "xlsx", "xls"]:
                 file_type = ext
 
-        # Get file metadata using non-blocking execution safely
         file_size = await anyio.to_thread.run_sync(os.path.getsize, file_path)
 
-        # 5. DATABASE TRANSACTIONS (Offloaded to safe working background threads)
+        # 5. DATABASE TRANSACTIONS
         def save_to_db():
             cursor.execute(
                 """
@@ -169,7 +190,6 @@ async def process_upload(
             )
             ds_id = cursor.fetchone()[0]
 
-            # Fast Bulk column metadata configuration writes
             column_data = [(ds_id, col, str(df[col].dtype), idx) for idx, col in enumerate(df.columns)]
             cursor.executemany(
                 """
@@ -180,7 +200,6 @@ async def process_upload(
             )
             return ds_id
 
-        # Execute data log parameters safely inside database pool
         dataset_id = await anyio.to_thread.run_sync(save_to_db)
 
         # 6. SANITIZE OVERALL FRONTEND PAYLOAD
@@ -205,7 +224,6 @@ async def process_upload(
         return {"dashboard_id": dashboard_id, "dashboard": dashboard}
 
     except Exception as e:
-        # Secure database rollbacks safely
         try:
             conn.rollback()
         except Exception:
@@ -631,7 +649,6 @@ async def analyze_dataset(id: int):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        # 1. Fetch the dataset file path
         cursor.execute(
             "SELECT file_path FROM datasets WHERE dataset_id = %s", (id,)
         )
@@ -657,11 +674,9 @@ async def analyze_dataset(id: int):
                 }
             }
 
-        # 2. Load and Profile data locally
         df = pd.read_excel(row[0])
         numeric_cols = df.select_dtypes(include="number").columns.tolist()
         
-        # --- Section A: What the System Understands (Structure & Base Metrics) ---
         understanding_md = (
             f"### 📊 System Data Understanding\n\n"
             f"* **Dataset Scale:** Successfully processed **{len(df)} rows** and **{len(df.columns)} columns**.\n"
@@ -670,13 +685,11 @@ async def analyze_dataset(id: int):
         if numeric_cols:
             understanding_md += "\n**Key Aggregations Discovered:**\n\n"
             understanding_md += "| Metric Column | Calculated Total Vector Sum |\n|---|---|\n"
-            for col in numeric_cols[:3]: # Grab up to 3 columns
+            for col in numeric_cols[:3]:
                 understanding_md += f"| {col} | {df[col].sum():,.2f} |\n"
         
-        # --- Section B: Predictions, Trends & Recommendations ---
         trends_md = "\n---\n\n### 📈 Predictive Trends & Layout Recommendations\n\n"
         
-        # Check for distribution anomalies/skews
         skewed_features = []
         if numeric_cols:
             for col in numeric_cols:
@@ -690,7 +703,6 @@ async def analyze_dataset(id: int):
         else:
             trends_md += "* ✅ **Data Stability:** Values are evenly distributed with steady, predictable trend lines.\n"
             
-        # Add automated chart strategy predictions
         recommended_charts = ChartRecommender.recommend(df)
         if recommended_charts:
             trends_md += "\n**Predicted Optimal Visualization Layout:**\n"
@@ -698,10 +710,8 @@ async def analyze_dataset(id: int):
                 chart_name = chart["type"].replace("_", " ").title()
                 trends_md += f"* 💡 **{chart_name}** is highly predicted to reveal hidden correlations between your metrics.\n"
 
-        # 3. Combine everything into a single Markdown string
         full_markdown_content = understanding_md + trends_md
 
-        # Return a single card object instead of an array of cards
         return {
             "summary_card": {
                 "title": "Dataset Intelligence Hub",
@@ -727,311 +737,7 @@ async def analyze_dataset(id: int):
 # AI Query Assistant
 # ---------------------------------------------------------------------------
 
-def run_mini_analytics_engine(df: pd.DataFrame) -> str:
-    """
-    Your deterministic mini-engine. It calculates key metrics locally
-    so you don't waste API tokens or rely on an AI agent to do math.
-    """
-    numeric_cols = df.select_dtypes(include="number").columns.tolist()
-    
-    if not numeric_cols:
-        return "No numeric columns available in this dataset to analyze."
-    
-    context_summary = [
-        "### Automated Dataset Structural Insight",
-        "Here is a quick mathematical snapshot from the local engine:"
-    ]
-    
-    for col in numeric_cols[:3]:
-        col_mean = df[col].mean()
-        col_max = df[col].max()
-        col_min = df[col].min()
-        
-        context_summary.append(
-            f"* **{col}**: Average is `{col_mean:.2f}`, ranging from `{col_min:.2f}` to `{col_max:.2f}`."
-        )
-        
-    return "\n".join(context_summary)
-
-
 @app.post("/ai-query")
 async def ai_query(payload: dict):
-    try:
-        question = payload.get("question", "").lower().strip()
-        dashboard_obj = payload.get("dashboard", {})
-        
-        raw_data = dashboard_obj.get("data", [])
-        if not raw_data and "dashboard_meta" in payload:
-            meta_obj = payload.get("dashboard_meta", {})
-            raw_data = meta_obj.get("data", [])
-
-        df = pd.DataFrame(raw_data) if raw_data else pd.DataFrame()
-        
-        clickable_columns = list(df.columns) if not df.empty else []
-        suggestions = [
-            "Provide executive dataset overview",
-            "Identify trends & anomalies",
-            "Calculate global key metrics"
-        ]
-
-        if question in ["hi", "hello", "hey", "greetings", "yo"]:
-            return {
-                "type": "text",
-                "answer": "### 👋 Hello!\n\nI'm your **Data Intelligence Assistant**. How can I help you explore your dataset workspace today?",
-                "columns": clickable_columns,
-                "suggestions": suggestions
-            }
-        
-        # Catch help and identity inquiries
-        if any(w in question for w in ["help", "info", "capabilities", "what can you do", "who are      you"]):
-            help_text = (
-                "### 🧠 Data Assistant Capabilities\n\n"
-                "I am a localized deterministic analytics engine. You can prompt me to execute      these pipelines:\n\n"
-                "* **Summarize Data:** Type `overview` or `summary` for a structural profile.\n"
-                "* **Compute Math:** Type `metrics` to see averages and peak value boundaries.\n"
-                "* **Scan Anomalies:** Type `trend` or `outlier` to run an IQR distribution scan.\n"
-                "* **Build Charts:** Type `chart`, `graph`, or `visualize` to push a UI layout."
-            )
-            return {
-                "type": "text",
-                "answer": help_text,
-                "columns": clickable_columns,
-                "suggestions": suggestions
-            }
-        
-        # Catch gratitude/closing loops
-        if question in ["thanks", "thank you", "awesome", "perfect", "cool", "bye"]:
-            return {
-                "type": "text",
-                "answer": "### 👍 You're very welcome!\n\nLet me know if you need to run another        diagnostic matrix or spin up a new visual layout wrapper.",
-                "columns": clickable_columns,
-                "suggestions": suggestions
-            }
-
-        if df.empty:
-            return {
-                "type": "text",
-                "answer": "The active workspace dataset array is currently empty. Please upload or map a schema layer first.",
-                "columns": [],
-                "suggestions": suggestions
-            }
-
-        # INTENT 1: Executive Overview Matrix Request
-        if any(w in question for w in ["overview", "dataset", "summary"]):
-            row_count = len(df)
-            col_count = len(df.columns)
-            
-            numeric_cols = list(df.select_dtypes(include=['number']).columns)
-            text_cols = list(df.select_dtypes(include=['object', 'category']).columns)
-            
-            answer_text = (
-                f"### Executive Dataset Summary Matrix\n\n"
-                f"Your data engine processed a flat target matrix consisting of **{row_count} rows** "
-                f"across **{col_count} distinctive feature vectors**.\n\n"
-                f"| Metric Attribute | Inspected Core Matrix Count |\n"
-                f"|---|---|\n"
-                f"| Total Record Rows | {row_count} |\n"
-                f"| Structure Columns | {col_count} |\n"
-                f"| Numeric Dimensions | {len(numeric_cols)} |\n"
-                f"| Categorical Series | {len(text_cols)} |\n"
-            )
-            return {
-                "type": "text",
-                "answer": answer_text,
-                "columns": clickable_columns,
-                "suggestions": ["Calculate global key metrics", "Identify trends & anomalies"]
-            }
-
-        # INTENT 2: Metric Calculations
-        elif "metric" in question and "analyze column" not in question:
-            numeric_df = df.select_dtypes(include=['number'])
-            
-            if numeric_df.empty:
-                return {
-                    "type": "text",
-                    "answer": "Metric calculation failed. No structural numerical columns were detected in this dataset sequence layout.",
-                    "columns": clickable_columns,
-                    "suggestions": suggestions
-                }
-            
-            table_rows = []
-            for col in numeric_df.columns:
-                avg_val = numeric_df[col].mean()
-                max_val = numeric_df[col].max()
-                table_rows.append(f"| {col} | {avg_val:.2f} | {max_val:.2f} |")
-                
-            answer_text = (
-                f"### Local Automated Metrics Execution Engine\n\n"
-                f"Calculations processed successfully across all vector dimensions:\n\n"
-                f"| Feature Variable | Generated Mean Average | Max Bound peak |\n"
-                f"|---|---|---|\n" + "\n".join(table_rows)
-            )
-            return {
-                "type": "text",
-                "answer": answer_text,
-                "columns": clickable_columns,
-                "suggestions": ["Provide executive dataset overview"]
-            }
-
-        # INTENT 3: Upgraded Statistical Trends & Anomalies (IQR Outlier Algorithm)
-        elif any(word in question for word in ["trend", "anomal", "drop", "outlier"]):
-            null_counts = df.isnull().sum().sum()
-            numeric_df = df.select_dtypes(include=['number'])
-            anomaly_insights = []
-
-            if not numeric_df.empty:
-                for col in numeric_df.columns:
-                    q1 = numeric_df[col].quantile(0.25)
-                    q3 = numeric_df[col].quantile(0.75)
-                    iqr = q3 - q1
-                    lower_bound = q1 - 1.5 * iqr
-                    upper_bound = q3 + 1.5 * iqr
-                    
-                    outliers = df[(df[col] < lower_bound) | (df[col] > upper_bound)]
-                    if not outliers.empty:
-                        anomaly_insights.append(
-                            f"| `{col}` | {len(outliers)} rows | Mathematical bounds: [{lower_bound:.1f}, {upper_bound:.1f}] |"
-                        )
-
-            if anomaly_insights:
-                anomaly_table = "\n".join(anomaly_insights)
-                answer_text = (
-                    f"### Statistical Anomaly & Outlier Matrix\n\n"
-                    f"Detected **{null_counts} total missing values** across active memory dimensions.\n\n"
-                    f"Our statistical engine flagged data point distribution anomalies in these series:\n\n"
-                    f"| Feature Vector Area | Outlier Points Flagged | Calculated Stable Range Bounds |\n"
-                    f"|---|---|---|\n" + anomaly_table
-                )
-            else:
-                answer_text = (
-                    f"### Automated Anomaly Scan Result\n\n"
-                    f"* **Data Gaps Found:** Detected **{null_counts} unmapped structural cells**.\n"
-                    f"* **Distribution Variance:** 100% of rows align evenly. Mathematical distribution metrics mirror normal curves with no sudden trend vector breaks."
-                )
-                
-            return {
-                "type": "text",
-                "answer": answer_text,
-                "columns": clickable_columns,
-                "suggestions": ["Calculate global key metrics", "Provide executive dataset overview"]
-            }
-
-        # INTENT 4: Handle Column Clicks + Top/Bottom Value Extraction Slicer
-        elif "analyze column" in question:
-            target_column = None
-            sorted_columns = sorted(df.columns, key=len, reverse=True)
-            for col in sorted_columns:
-                if f'"{col.lower()}"' in question or col.lower() in question:
-                    target_column = col
-                    break
-            
-            if not target_column:
-                return {
-                    "type": "text",
-                    "answer": "Specified column could not be matched against current memory data keys.",
-                    "columns": clickable_columns,
-                    "suggestions": suggestions
-                }
-                
-            col_series = df[target_column]
-            missing_values = col_series.isnull().sum()
-            total_records = len(col_series)
-            
-            if pd.api.types.is_numeric_dtype(col_series):
-                mean_val = col_series.mean()
-                min_val = col_series.min()
-                max_val = col_series.max()
-                
-                top_records_text = ""
-                if any(w in question for w in ["highest", "top", "peak", "maximum"]):
-                    top_rows = df.sort_values(by=target_column, ascending=False).head(3)
-                    row_details = []
-                    for idx, row in top_rows.iterrows():
-                        other_cols = [c for c in df.columns if c != target_column]
-                        ctx_col = other_cols[0] if other_cols else target_column
-                        row_details.append(f"* **Record ID/Label ({row.get(ctx_col, idx)})**: Entry Value `{row[target_column]}`")
-                    top_records_text = "\n\n**Highest Performing Data Records Extracted:**\n" + "\n".join(row_details)
-                
-                answer_text = (
-                    f"### Column Diagnostics: **{target_column}**\n\n"
-                    f"This column holds **numeric fields**. Calculated structural breakdown:\n\n"
-                    f"* **Total Rows Evaluated:** {total_records}\n"
-                    f"* **Missing / Null Values:** {missing_values} ({ (missing_values/total_records)*100 :.1f}%)\n"
-                    f"* **Average Mean value:** **{mean_val:.2f}**\n"
-                    f"* **Value Range Bounds:** From a minimum of `{min_val:.2f}` up to a peak maximum of `{max_val:.2f}`."
-                    f"{top_records_text}"
-                )
-            else:
-                unique_values = col_series.nunique()
-                top_value = col_series.mode()[0] if not col_series.mode().empty else "N/A"
-                
-                answer_text = (
-                    f"### Column Diagnostics: **{target_column}**\n\n"
-                    f"This column holds **text/categorical classifications**. Vector signature summary:\n\n"
-                    f"* **Total Rows Evaluated:** {total_records}\n"
-                    f"* **Unique Classifications:** {unique_values} distinct variations identified.\n"
-                    f"* **Missing / Null Values:** {missing_values} empty cells found.\n"
-                    f"* **Primary Dominant Group:** **\"{top_value}\"** holds highest sequence density frequency."
-                )
-                
-            return {
-                "type": "text",
-                "answer": answer_text,
-                "columns": clickable_columns,
-                "suggestions": ["Calculate global key metrics", "Provide executive dataset overview"]
-            }
-
-        # INTENT 5: Dynamic Auto-Visualization Action Hook
-        elif any(word in question for word in ["chart", "graph", "plot", "visualize"]):
-            numeric_cols = list(df.select_dtypes(include=['number']).columns)
-            text_cols = list(df.select_dtypes(include=['object', 'category']).columns)
-            
-            if len(numeric_cols) >= 1 and len(text_cols) >= 1:
-                x_axis = text_cols[0]
-                y_axis = numeric_cols[0]
-                chart_type = "bar" if any(w in question for w in ["bar", "graph"]) else "line"
-                
-                return {
-                    "type": "action",
-                    "action_type": "RENDER_CHART",
-                    "chart_config": {
-                        "type": chart_type,
-                        "x_axis_field": x_axis,
-                        "y_axis_field": y_axis
-                    },
-                    "answer": f"### 📊 Automated Visual Analytics Hook Triggered\n\nGenerated configuration mapping **{y_axis}** over **{x_axis}** indices. A dynamic **{chart_type} chart** element has been pushed to your primary dashboard presentation runtime.",
-                    "columns": clickable_columns,
-                    "suggestions": ["Identify trends & anomalies"]
-                }
-            else:
-                return {
-                    "type": "text",
-                    "answer": "Graph generation requires at least 1 text feature category (X-axis) and 1 continuous numerical metric series (Y-axis).",
-                    "columns": clickable_columns,
-                    "suggestions": suggestions
-                }
-
-        # DEFAULT FALLBACK
-        else:
-            engine_summary = run_mini_analytics_engine(df)
-            answer_text = (
-                f"Parsed query action request: *\"{payload.get('question')}\"*.\n\n"
-                f"To view targeted modifications, choose a recommended target chip down below.\n\n"
-                f"{engine_summary}"
-            )
-            return {
-                "type": "text",
-                "answer": answer_text,
-                "columns": clickable_columns,
-                "suggestions": suggestions
-            }
-
-    except Exception as e:
-        print(f"LOCAL DETERMINISTIC ENGINE ERROR: {str(e)}")
-        traceback.print_exc()
-        return {
-            "type": "text",
-            "answer": "Internal engine fault running local analytical computation steps.",
-            "columns": [],
-            "suggestions": []
-        }
+    # Call the outsourced processing module directly
+    return process_ai_query(payload)
