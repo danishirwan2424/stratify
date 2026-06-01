@@ -567,8 +567,8 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
         <ToolsPanel onAction={handleAction} data={dashboard.data} />
 
         {/* Centre canvas */}
-        <main className="flex-1 overflow-auto p-5">
-          <div className="h-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-auto">
+        <main className="flex-1 overflow-auto p-0 bg-[#e1e4e8]">
+          <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto">
             {showTable ? (
               <DataTable data={dashboard.data} />
             ) : !hasData || !hasCharts ? (

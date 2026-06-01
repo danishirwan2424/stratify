@@ -36,7 +36,7 @@ export default function DashboardRenderer({
   }, [activeCharts]);
 
   return (
-    <div className="w-full h-full p-5">
+    <div className="w-full h-full p-3 rounded-none">
       {/* Dynamic tracking using activeCharts */}
       {activeCharts.length === 0 && (
         <div className="flex items-center justify-center h-40 text-gray-400 text-sm">
@@ -68,7 +68,7 @@ export default function DashboardRenderer({
             return (
               <div
                 key={itemKey}
-                className="bg-white rounded-2xl shadow-sm p-4 flex flex-col transition-all duration-200 hover:shadow-md"
+                className="bg-white shadow-sm p-4 flex flex-col transition-all duration-200 hover:shadow-md"
               >
                 <div className="flex justify-between items-center mb-2">
                   <div className="drag-handle cursor-grab active:cursor-grabbing text-xs text-gray-400 hover:text-indigo-500">

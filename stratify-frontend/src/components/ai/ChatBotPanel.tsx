@@ -18,16 +18,10 @@ type Message = {
   hasTableData?: boolean;
 };
 
-type InsightSeverity = "positive" | "warning" | "neutral" | "critical";
-
-type Insight = {
-  id: number;
-  type: string;
-  context_text: string;
-  action?: Action;
-  severity?: InsightSeverity;
-  metric?: string;
-  delta?: string;
+// Updated Type structure to match your single object backend response
+type SummaryCardData = {
+  title: string;
+  content: string;
 };
 
 type Props = {
@@ -45,68 +39,16 @@ function formatTime(date: Date) {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function getSeverityFromType(type: string): InsightSeverity {
-  if (!type) return "neutral";
-  const t = type.toLowerCase();
-  if (t.includes("warn") || t.includes("anomal") || t.includes("drop")) return "warning";
-  if (t.includes("critical") || t.includes("error") || t.includes("loss")) return "critical";
-  if (t.includes("trend") || t.includes("grow") || t.includes("increas")) return "positive";
-  return "neutral";
-}
-
-const SEVERITY_CONFIG: Record<InsightSeverity, {
-  icon: typeof TrendingUp;
-  bg: string;
-  border: string;
-  iconColor: string;
-  badge: string;
-  label: string;
-}> = {
-  positive: {
-    icon: TrendingUp,
-    bg: "bg-emerald-50/60",
-    border: "border-emerald-100",
-    iconColor: "text-emerald-600",
-    badge: "bg-emerald-100 text-emerald-700",
-    label: "Opportunity",
-  },
-  warning: {
-    icon: AlertTriangle,
-    bg: "bg-amber-50/60",
-    border: "border-amber-100",
-    iconColor: "text-amber-600",
-    badge: "bg-amber-100 text-amber-700",
-    label: "Watch",
-  },
-  critical: {
-    icon: TrendingDown,
-    bg: "bg-red-50/60",
-    border: "border-red-100",
-    iconColor: "text-red-600",
-    badge: "bg-red-100 text-red-700",
-    label: "Alert",
-  },
-  neutral: {
-    icon: Lightbulb,
-    bg: "bg-blue-50/60",
-    border: "border-blue-100",
-    iconColor: "text-blue-600",
-    badge: "bg-blue-100 text-blue-700",
-    label: "Insight",
-  },
-};
-
 // ─── ChatbotPanel ─────────────────────────────────────────────────────────────
 
 export default function ChatbotPanel({ dashboard, onAction }: Props) {
-  const [insights, setInsights] = useState<Insight[]>([]);
+  // Swapped state hook from an array of separate components to a single card data context object
+  const [summaryCard, setSummaryCard] = useState<SummaryCardData | null>(null);
   const [insightsLoading, setInsightsLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [activeTab, setActiveTab] = useState<"insights" | "chat">("insights");
-  const [expandedInsight, setExpandedInsight] = useState<number | null>(null);
-  const [appliedActions, setAppliedActions] = useState<Set<number>>(new Set());
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -136,7 +78,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
     if (!id) return;
 
     setInsightsLoading(true);
-    setInsights([]);
+    setSummaryCard(null);
 
     fetch(`${API_BASE_URL}/analyze/${id}`, { method: "POST" })
       .then((res) => {
@@ -144,11 +86,10 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
         return res.json();
       })
       .then((data) => {
-        const enriched = (data.insights ?? []).map((ins: Insight) => ({
-          ...ins,
-          severity: ins.severity ?? getSeverityFromType(ins.type),
-        }));
-        setInsights(enriched);
+        // Expecting data.summary_card object directly from backend mapping
+        if (data.summary_card) {
+          setSummaryCard(data.summary_card);
+        }
 
         setMessages((prev) => {
           if (prev.length > 0) return prev;
@@ -156,7 +97,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
             {
               id: generateId(),
               role: "ai",
-              text: `Deep analysis complete! Found **${enriched.length} context insights** across the dataset infrastructure. Choose a tab to get started, or run structural requests below.`,
+              text: `Dataset analysis complete! I've loaded a direct data understanding card summarizing structural schemas and predicted layout trends. Let me know if you need to build custom configurations.`,
               timestamp: new Date(),
             },
           ];
@@ -167,7 +108,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
         setMessages([{
           id: generateId(),
           role: "system",
-          text: "Could not load insights for this dataset.",
+          text: "Could not load intelligence card summary for this dataset workspace.",
           timestamp: new Date(),
         }]);
       })
@@ -246,20 +187,6 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
     }
   }, [input, sending, dashboard, onAction]);
 
-  const handleApplyAction = (insight: Insight) => {
-    if (!insight.action) return;
-    onAction(insight.action);
-    setAppliedActions((prev) => new Set(prev).add(insight.id));
-  };
-
-  const severityCounts = useMemo(() => {
-    return {
-      positive: insights.filter((i) => (i.severity ?? getSeverityFromType(i.type)) === "positive").length,
-      warning: insights.filter((i) => (i.severity ?? getSeverityFromType(i.type)) === "warning").length,
-      critical: insights.filter((i) => (i.severity ?? getSeverityFromType(i.type)) === "critical").length,
-    };
-  }, [insights]);
-
   return (
     <div
       className="w-full h-full flex flex-col bg-white"
@@ -273,9 +200,9 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
               <Sparkles size={13} className="text-white" />
             </div>
             <div>
-              <p className="text-[13px] font-semibold text-gray-900 leading-none">Data Intelligence</p>
+              <p className="text-[13px] font-semibold text-gray-900 leading-none">Data Intelligence Hub</p>
               <p className="text-[10px] text-gray-400 mt-0.5">
-                {insightsLoading ? "Analyzing matrix…" : `${insights.length} data items surfaced`}
+                {insightsLoading ? "Analyzing matrix…" : summaryCard ? "Unified dataset overview active" : "0 components parsed"}
               </p>
             </div>
           </div>
@@ -297,7 +224,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
               `}
             >
               {tab === "insights" ? <BarChart2 size={11} /> : <MessageSquare size={11} />}
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === "insights" ? "Executive Summary" : tab.charAt(0).toUpperCase() + tab.slice(1)}
               {tab === "chat" && messages.length > 0 && (
                 <span className="ml-0.5 bg-indigo-50 text-indigo-600 rounded-full px-1.5 py-px text-[9px] font-semibold">
                   {messages.filter((m) => m.role !== "user").length}
@@ -311,7 +238,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
       {/* ── Body ── */}
       <div className="flex-1 overflow-y-auto bg-gray-50/30">
         {activeTab === "insights" && (
-          <div className="p-3 space-y-2">
+          <div className="p-4">
             {insightsLoading && (
               <div className="flex flex-col items-center justify-center py-14 gap-3">
                 <div className="relative">
@@ -320,11 +247,11 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
                     <BarChart2 size={14} className="text-indigo-400" />
                   </div>
                 </div>
-                <p className="text-xs text-gray-400 animate-pulse">Running deep multi-variant profile analysis…</p>
+                <p className="text-xs text-gray-400 animate-pulse">Generating predictive data trend summary…</p>
               </div>
             )}
 
-            {!insightsLoading && insights.length === 0 && (
+            {!insightsLoading && !summaryCard && (
               <div className="flex flex-col items-center justify-center py-16 gap-2 text-center px-4">
                 <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center mb-1">
                   <Info size={16} className="text-gray-400" />
@@ -334,91 +261,21 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
               </div>
             )}
 
-            {!insightsLoading && insights.length > 0 && (
-              <div className="grid grid-cols-3 gap-1.5 mb-3">
-                {(["positive", "warning", "critical"] as InsightSeverity[]).map((sev) => {
-                  const count = severityCounts[sev];
-                  const cfg = SEVERITY_CONFIG[sev];
-                  return (
-                    <div key={sev} className={`rounded-xl p-2 bg-white border border-gray-100 shadow-sm text-center`}>
-                      <p className={`text-base font-bold ${cfg.iconColor}`}>{count}</p>
-                      <p className="text-[9px] font-medium text-gray-400 uppercase tracking-wide">{cfg.label}</p>
-                    </div>
-                  );
-                })}
+            {/* Render exactly one large intelligence card container with our FormattedMessage system parser */}
+            {!insightsLoading && summaryCard && (
+              <div className="bg-white rounded-xl border border-gray-200/70 p-5 shadow-sm transition-all text-[12px] leading-relaxed text-gray-700">
+                <div className="flex items-center gap-2 mb-3 pb-3 border-b border-gray-100">
+                  <div className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <Zap size={11} />
+                  </div>
+                  <h2 className="text-[13px] font-bold text-gray-900">{summaryCard.title}</h2>
+                </div>
+                
+                <div className="space-y-2">
+                  <FormattedMessage text={summaryCard.content} isUser={false} />
+                </div>
               </div>
             )}
-
-            {!insightsLoading && insights.map((insight, index) => {
-              const severity = insight.severity ?? getSeverityFromType(insight.type);
-              const cfg = SEVERITY_CONFIG[severity];
-              const Icon = cfg.icon;
-              const isExpanded = expandedInsight === insight.id;
-              const isApplied = appliedActions.has(insight.id);
-
-              return (
-                <div
-                  key={`${insight.id}-${index}`}
-                  className={`
-                    bg-white rounded-xl border border-gray-200/60 shadow-sm transition-all duration-200 overflow-hidden
-                    ${isExpanded ? "ring-1 ring-indigo-100 border-indigo-200" : "hover:border-gray-300"}
-                  `}
-                >
-                  <button
-                    className="w-full text-left p-3 flex items-start gap-2.5"
-                    onClick={() => setExpandedInsight(isExpanded ? null : insight.id)}
-                  >
-                    <div className={`mt-0.5 shrink-0 w-6 h-6 rounded-lg flex items-center justify-center ${cfg.bg} ${cfg.iconColor}`}>
-                      <Icon size={12} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-px rounded-md ${cfg.badge}`}>
-                          {cfg.label}
-                        </span>
-                        {insight.type && (
-                          <span className="text-[9px] text-gray-400 capitalize truncate">{insight.type.replace(/_/g, " ")}</span>
-                        )}
-                      </div>
-                      <p className={`text-[11px] leading-relaxed text-gray-700 font-medium ${!isExpanded ? "line-clamp-2" : ""}`}>
-                        {insight.context_text}
-                      </p>
-                    </div>
-                    <ChevronRight
-                      size={12}
-                      className={`shrink-0 text-gray-400 transition-transform duration-200 mt-1 ${isExpanded ? "rotate-90" : ""}`}
-                    />
-                  </button>
-
-                  {isExpanded && insight.action && (
-                    <div className="px-3 pb-3 pt-1 border-t border-gray-50 bg-gray-50/30 flex items-center gap-2">
-                      <button
-                        onClick={() => handleApplyAction(insight)}
-                        disabled={isApplied}
-                        className={`
-                          flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all
-                          ${isApplied
-                            ? "bg-emerald-100 text-emerald-700 cursor-default"
-                            : "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm active:scale-[0.97]"
-                          }
-                        `}
-                      >
-                        {isApplied ? <><Zap size={10} /> Framework Applied</> : <><ArrowUpRight size={10} /> Render to Board</>}
-                      </button>
-                      <button
-                        onClick={() => {
-                          setActiveTab("chat");
-                          sendMessage(`Deconstruct this insight data point for me: ${insight.context_text}`);
-                        }}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-gray-600 hover:bg-gray-100 transition-colors"
-                      >
-                        <MessageSquare size={10} /> Explanatory Deepdive
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
           </div>
         )}
 
@@ -576,7 +433,6 @@ function ChatBubble({ message }: { message: Message }) {
 // ─── Clean Markdown Engine Parser ───────────────────────────────────────────
 
 function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
-  // Pre-process line by line to parse structural element arrays like Headers and lists
   const rawLines = text.split("\n");
   const parsedBlocks: React.ReactNode[] = [];
   
@@ -585,7 +441,6 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
   const flushTable = (rows: string[], keyIndex: number) => {
     if (rows.length < 2) return null;
     
-    // Filter out markdown structural dashes separator lines like |---|---|
     const dataRows = rows.filter(row => !row.match(/^[|\s-:-]+$/) && row.replace(/[^|]/g, "").length > 1);
     
     return (
@@ -614,34 +469,30 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i];
     
-    // Check if line belongs to a markdown data table
     if (line.trim().startsWith("|")) {
       currentTableRows.push(line);
       continue;
     }
     
-    // If table buffer has elements, render them before processing normal blocks
     if (currentTableRows.length > 0) {
       parsedBlocks.push(flushTable(currentTableRows, i));
       currentTableRows = [];
     }
 
-    // Parse Markdown Headers (e.g., ### Executive Overview)
     if (line.trim().startsWith("###")) {
       const headerText = line.replace("###", "").trim();
       parsedBlocks.push(
-        <h3 key={i} className={`text-[13px] font-bold mt-1.5 mb-1 ${isUser ? "text-white" : "text-gray-900"}`}>
+        <h3 key={i} className={`text-[12px] font-bold mt-2.5 mb-1 flex items-center gap-1 ${isUser ? "text-white" : "text-gray-900"}`}>
           {renderInlineStyles(headerText, isUser)}
         </h3>
       );
       continue;
     }
 
-    // Parse Bullet Lists (e.g., * Data Gaps Found:)
     if (line.trim().startsWith("* ") || line.trim().startsWith("- ")) {
       const listText = line.trim().substring(2);
       parsedBlocks.push(
-        <div key={i} className="flex items-start gap-1.5 ml-1 my-0.5">
+        <div key={i} className="flex items-start gap-1.5 ml-1 my-1">
           <span className={`mt-1.5 w-1 h-1 rounded-full shrink-0 ${isUser ? "bg-white" : "bg-indigo-500"}`} />
           <span className="flex-1">{renderInlineStyles(listText, isUser)}</span>
         </div>
@@ -649,7 +500,6 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
       continue;
     }
 
-    // Fallback simple line break strings
     if (line.trim() === "") {
       if (i < rawLines.length - 1) parsedBlocks.push(<div key={i} className="h-1.5" />);
     } else {
@@ -657,7 +507,6 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
     }
   }
 
-  // Final validation if trailing table items exist at end of message context text
   if (currentTableRows.length > 0) {
     parsedBlocks.push(flushTable(currentTableRows, rawLines.length));
   }
@@ -665,7 +514,6 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
   return <>{parsedBlocks}</>;
 }
 
-// Helper utility to parse inline bolding blocks safely across lines
 function renderInlineStyles(text: string, isUser: boolean): React.ReactNode {
   const inlineParts = text.split(/(\*\*.*?\*\*|`.*?`)/g);
   return inlineParts.map((part, index) => {
