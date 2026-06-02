@@ -169,51 +169,49 @@ function SaveButton({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-const handleSave = async () => {
-  if (!dashboard || !id || saveState === "saving") return;
+  const handleSave = async () => {
+    if (!dashboard || !id || saveState === "saving") return;
 
-  setSaveState("saving");
+    setSaveState("saving");
 
-  try {
-    const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dashboard, title }),
-    });
+    try {
+      const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dashboard, title }),
+      });
 
-    if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error();
 
-    const data = await res.json();
+      const data = await res.json();
 
-    setSaveState("saved");
-    onSaved();
+      setSaveState("saved");
+      onSaved();
 
-    // Success popup
-    Swal.fire({
-      icon: "success",
-      title: "Saved!",
-      text: data.message || "Dashboard updated successfully",
-      timer: 1800,
-      showConfirmButton: false,
-    });
+      Swal.fire({
+        icon: "success",
+        title: "Saved!",
+        text: data.message || "Dashboard updated successfully",
+        timer: 1800,
+        showConfirmButton: false,
+      });
 
-  } catch (error) {
-    setSaveState("error");
+    } catch (error) {
+      setSaveState("error");
 
-    // Error popup
-    Swal.fire({
-      icon: "error",
-      title: "Save Failed",
-      text: "Could not update dashboard.",
-      confirmButtonColor: "#6366F1", // indigo
-    });
+      Swal.fire({
+        icon: "error",
+        title: "Save Failed",
+        text: "Could not update dashboard.",
+        confirmButtonColor: "#6366F1",
+      });
 
-    console.error(error);
-  } finally {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
-  }
-};
+      console.error(error);
+    } finally {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -303,7 +301,6 @@ function InviteModal({ onClose }: { onClose: () => void }) {
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="bg-white rounded-2xl w-[340px] shadow-2xl shadow-black/20 overflow-hidden">
-        {/* Modal header */}
         <div className="px-5 pt-5 pb-4 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h4 className="text-sm font-bold text-slate-800">Invite Teammate</h4>
@@ -317,7 +314,6 @@ function InviteModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {/* Modal body */}
         <div className="px-5 py-4 space-y-3">
           <div>
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">
@@ -348,7 +344,6 @@ function InviteModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
-        {/* Modal footer */}
         <div className="px-5 pb-5 flex justify-end gap-2">
           <button
             onClick={onClose}
@@ -387,29 +382,28 @@ export default function DashboardPage() {
   const loadDashboard = useCallback(() => {
     if (!id) return;
     setFetchState("loading");
-fetch(`http://127.0.0.1:8000/dashboards/${id}`)
-  .then((res) => {
-    if (!res.ok) throw new Error();
-    return res.json();
-  })
-  .then((data) => {
-    setDashboard({
-      charts: data.dashboard?.charts ?? [],
-      data: data.dashboard?.data ?? [],
-      dashboard_type: data.dashboard?.dashboard_type,
-      dataset_id: data.dataset_id,
-      dashboard_id: id,
-    });
+    fetch(`http://127.0.0.1:8000/dashboards/${id}`)
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
+      .then((data) => {
+        setDashboard({
+          charts: data.dashboard?.charts ?? [],
+          data: data.dashboard?.data ?? [],
+          dashboard_type: data.dashboard?.dashboard_type,
+          dataset_id: data.dataset_id,
+          dashboard_id: id,
+        });
 
-    if (data.dashboard?.dashboard_type === "operational") {
-      setShowTable(true);
-    }
+        // FIXED: Force initial loaded screen to default to the Charts canvas view
+        setShowTable(false);
 
-    setDashboardTitle(data.title ?? "Untitled Dashboard");
-    setFetchState("idle");
-    setIsDirty(false);
-  })
-  .catch(() => setFetchState("error"));
+        setDashboardTitle(data.title ?? "Untitled Dashboard");
+        setFetchState("idle");
+        setIsDirty(false);
+      })
+      .catch(() => setFetchState("error"));
   }, [id]);
 
   useEffect(() => {
@@ -428,8 +422,6 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
-// ─── Actions ────────────────────────────────────────────────────────────────
-
   const handleAction = useCallback((action: Action) => {
     setDashboard((prev) => {
       if (!prev) return prev;
@@ -447,13 +439,9 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
             ],
           };
         case "update_chart_type":
-          // PREVENT GLOBAL OVERWRITE: 
-          // Only change if explicitly targeting a layout, otherwise leave charts intact
           return {
             ...prev,
-            // If you want it to change nothing in the existing charts, simply return prev.charts:
             charts: prev.charts, 
-            // Alternatively, if you are updating the dashboard wrapper structure configuration itself:
             dashboard_type: action.chart_type 
           };
         case "remove_last_chart":
@@ -479,8 +467,6 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
   if (fetchState === "error") return <ErrorScreen onRetry={loadDashboard} />;
   if (!dashboard) return null;
 
-  const isStrategic = dashboard.dashboard_type === "strategic";
-  const isOperational = dashboard.dashboard_type === "operational";
   const isAnalytical = dashboard.dashboard_type === "analytical";
 
   const hasCharts = dashboard.charts.length > 0;
@@ -574,23 +560,22 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
         <ToolsPanel onAction={handleAction} data={dashboard.data} />
 
         {/* Centre canvas */}
-{/* Centre canvas */}
         <main className="flex-1 overflow-auto p-0 bg-[#e1e4e8]">
           <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto relative">
             
-            {/* Empty State Fallback (Stays if completely empty) */}
+            {/* Empty State Fallback */}
             {(!hasData || !hasCharts) && (
               <EmptyState hasData={hasData} />
             )}
 
             {hasData && hasCharts && (
               <>
-                {/* Data View Container - Controlled via hidden attribute */}
+                {/* Data View Container */}
                 <div className={showTable ? "h-full w-full block" : "hidden"}>
                   <DataTable data={dashboard.data} />
                 </div>
 
-                {/* Charts View Container - Kept alive in DOM to prevent layout position resets */}
+                {/* Charts View Container */}
                 <div className={!showTable ? "h-full w-full block" : "hidden"}>
                   <DashboardRenderer
                     charts={dashboard.charts}
