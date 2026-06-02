@@ -142,7 +142,7 @@ def _handle_overview(df: pd.DataFrame, clickable_columns: list) -> dict:
     if null_pct > 10:
         answer += f"> ⚠️ **Heads up:** {null_pct:.1f}% of your data is missing. Worth investigating before drawing conclusions.\n"
     elif null_pct == 0:
-        answer += "> ✅ No missing values, clean dataset!\n"
+        answer += "✅ No missing values, clean dataset!\n"
 
     return {
         "type": "text",

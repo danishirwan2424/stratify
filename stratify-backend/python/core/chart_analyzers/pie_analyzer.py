@@ -19,7 +19,7 @@ class PieAnalyzer:
         optimized_target_df: Optional[pd.DataFrame] = None
 
         for cat in categorical_cols:
-            # ── IMPLEMENTATION FIX 1: STRING DEDUPLICATION & TRIM ────────────────
+            # ── STRING DEDUPLICATION & TRIM ────────────────
             # Force everything to strings and strip whitespace to merge accidental duplicates
             working_df[cat] = working_df[cat].astype(str).str.strip()
 
@@ -41,8 +41,7 @@ class PieAnalyzer:
                 agg_df = working_df.groupby(cat, as_index=False)[metric].sum()
                 agg_df = agg_df.dropna()
                 
-                # ── IMPLEMENTATION FIX 2: REMOVE ZERO SUMS ───────────────────────
-                # Slices with a value of 0 should not be passed to a pie chart visual
+                # REMOVE ZERO SUMS
                 agg_df = agg_df[agg_df[metric] > 0]
                 agg_df = agg_df.sort_values(by=metric, ascending=False)
                 
@@ -72,9 +71,11 @@ class PieAnalyzer:
         if highest_score < 40 or best_category is None or best_metric is None or optimized_target_df is None:
             return None
 
-        # 4. DATA COMPILATION & ROLLUP CRITERIA ("Other" grouping)
-        # If there are too many slices, we handle the aggregation here on the backend 
-        # so the frontend chart doesn't break or overlap legend elements!
+        # 4. ⚡ FIXED DATA COMPILATION & ROLLUP CRITERIA
+        # We MUST pull records strictly from our aggregated 'optimized_target_df'
+# 4. ⚡ FIXED DATA COMPILATION & ROLLUP CRITERIA
+        # We MUST pull records strictly from our aggregated 'optimized_target_df'
+        # which already grouped identical categories into singular big slices.
         if final_unique_count > 6:
             top_n = 5
             top_df = optimized_target_df.head(top_n).copy()
@@ -82,16 +83,15 @@ class PieAnalyzer:
             
             other_sum = other_df[best_metric].sum()
             
-            # Combine trailing values into an "Other Categories" dictionary row entry
             other_row = pd.DataFrame([{best_category: "Other Categories", best_metric: other_sum}])
             final_chart_df = pd.concat([top_df, other_row], ignore_index=True)
             
             reason_msg = f"Distribution profile aggregated cleanly. Combined {final_unique_count - top_n} trailing items into 'Other Categories'."
         else:
-            final_chart_df = optimized_target_df
+            final_chart_df = optimized_target_df.copy()
             reason_msg = f"Ideal slice density profile discovered ({final_unique_count} distinct segments)."
 
-        # Convert our clean, aggregated DataFrame table structure directly to records
+        # Convert our clean, aggregated unified table directly to records
         chart_ready_data = final_chart_df.to_dict(orient="records")
 
         # 5. GENERATE FINAL ENGINE COMPONENT CONFIGURATION BLUEPRINT
@@ -100,7 +100,9 @@ class PieAnalyzer:
             "x": best_category,
             "y": best_metric,
             "title": f"{best_metric} Total Distribution by {best_category}",
-            "aggregated_data": chart_ready_data,
+            "data": chart_ready_data,  # Matches frontend mapping expectation
+            "score": highest_score,
+            "reason": reason_msg,
             "features": {
                 "show_percentages": True,
                 "donut_hole": False,
@@ -109,8 +111,4 @@ class PieAnalyzer:
             }
         }
 
-        return {
-            "score": highest_score,
-            "reason": reason_msg,
-            "chart": chart_config
-        }
+        return chart_config

@@ -1,109 +1,111 @@
-import {
-  PieChart, Pie, Cell,
-  Tooltip, Legend,
-  ResponsiveContainer,
-} from "recharts";
-
+import { Pie } from "react-chartjs-2";
+import { 
+  Chart as ChartJS, 
+  ArcElement, 
+  Tooltip, 
+  Legend 
+} from "chart.js";
 import type { ChartProps } from "./ChartShared";
+import { COLORS, EmptyState } from "./ChartShared";
 
-import {
-  COLORS,
-  PremiumTooltip, EmptyState,
-} from "../charts/ChartShared";
+// 💡 Required: Register Tooltip so Chart.js can render the hover box
+ChartJS.register(ArcElement, Tooltip, Legend);
 
-/* ------------------------------------------------------------------
-   Pie slice outer label
------------------------------------------------------------------- */
-function PieLabel({ cx, cy, midAngle, outerRadius, payload, catKey }: any) {
-  const RADIAN = Math.PI / 180;
-  const r = outerRadius + 18;
-  const x = cx + r * Math.cos(-midAngle * RADIAN);
-  const y = cy + r * Math.sin(-midAngle * RADIAN);
-  
-  // Directly pull from the payload row using the strict category key
-  const displayName = payload?.[catKey] ?? payload?.payload?.[catKey] ?? "";
+export default function PieRenderer({ chart, data: fallbackPropsData }: ChartProps) {
+  const finalConfig = chart?.chart ? chart.chart : chart;
+
+  const catKey = finalConfig?.x ?? "x";
+  const valKey = finalConfig?.y ?? "y";
+
+  const pieData = 
+    finalConfig?.aggregated_data ?? 
+    finalConfig?.data ?? 
+    fallbackPropsData;
+
+  if (!pieData || !Array.isArray(pieData) || pieData.length === 0) {
+    return <EmptyState message="Pie chart data target payload missing or empty." />;
+  }
+
+  if (finalConfig.type !== "pie_chart") {
+    return <EmptyState message={`PieRenderer: unknown type "${finalConfig?.type}"`} />;
+  }
+
+  // ── DATAFRAME AGGREGATION & ROLLUP SAFETY NET ──────────────────
+  let processedData = [...pieData];
+
+  if (processedData.length > 6) {
+    processedData.sort((a, b) => (Number(b[valKey]) || 0) - (Number(a[valKey]) || 0));
+
+    const top5 = processedData.slice(0, 5);
+    const otherSum = processedData.slice(5).reduce((sum, item) => sum + (Number(item[valKey]) || 0), 0);
+
+    processedData = [
+      ...top5,
+      {
+        [catKey]: "Other Categories",
+        [valKey]: otherSum
+      }
+    ];
+  }
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const labels = processedData.map((item: any) => item[catKey] ?? "");
+  const numericValues = processedData.map((item: any) => item[valKey] ?? 0);
+
+  const chartData = {
+    labels: labels,
+    datasets: [
+      {
+        data: numericValues,
+        backgroundColor: COLORS.slice(0, processedData.length),
+        borderColor: "#ffffff",
+        borderWidth: 1,
+      },
+    ],
+  };
+
+  // ── HOVER CONFIGURATION ──────────────────────────────────────────────────
+  const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        display: false, // Keeps layout minimal by hiding the bottom color blocks
+      },
+      title: {
+        display: false,
+      },
+      tooltip: {
+        enabled: true, // 🌟 RE-ENABLED: Turns the hover popover box back on
+        backgroundColor: "rgba(17, 24, 39, 0.9)", // Dark slate background for premium look
+        titleFont: {
+          size: 13,
+          weight: "bold" as const,
+        },
+        bodyFont: {
+          size: 12,
+        },
+        padding: 10,
+        cornerRadius: 6,
+        displayColors: true, // Shows a tiny matching color box next to the label text
+        callbacks: {
+          // Customizes the text format inside the popup box
+          label: function (context: any) {
+            const label = context.label || "";
+            const value = context.parsed || 0;
+            return ` ${label}: ${value.toLocaleString()}`; // e.g., " Other Categories: 14,250"
+          },
+        },
+      },
+    },
+    layout: {
+      padding: 10, // Added a tiny bit of breathability so tooltips don't clip at the edges
+    },
+  };
 
   return (
-    <text
-      x={x}
-      y={y}
-      fill="#374151"
-      textAnchor={x > cx ? "start" : "end"}
-      dominantBaseline="central"
-      fontSize={10}
-    >
-      {displayName}
-    </text>
+    <div className="w-full h-full min-h-0">
+      <Pie data={chartData} options={chartOptions} />
+    </div>
   );
-}
-
-/* ------------------------------------------------------------------
-   PieRenderer
------------------------------------------------------------------- */
-export default function PieRenderer({ chart, data }: ChartProps) {
-  const catKey = chart.x ?? "x";
-  const valKey = chart.y ?? "y";
-
-  // STRICT RULE: If it's a pie chart, we MUST use the clean backend aggregated data.
-  // Otherwise, fallback to the raw data only if it's a legacy structure.
-  const pieData = chart.aggregated_data;
-
-  if (!pieData || pieData.length === 0) {
-    return <EmptyState message="Waiting for aggregated data payload from backend..." />;
-  }
-
-  switch (chart.type) {
-    case "pie_chart": {
-      const features = chart.features ?? {};
-      const useDonutHole = features.donut_hole === true;
-
-      return (
-        <div className="w-full flex flex-col items-center p-2">
-          {chart.title && (
-            <h4 className="text-xs font-bold text-gray-500 mb-4 self-start uppercase tracking-wider">
-              {chart.title}
-            </h4>
-          )}
-          <ResponsiveContainer width="100%" height={260}>
-            <PieChart>
-              <Pie
-                data={pieData} // 🔥 Now uses exclusively clean aggregated records!
-                dataKey={valKey}
-                nameKey={catKey}
-                cx="50%"
-                cy="50%"
-                outerRadius={85}
-                innerRadius={useDonutHole ? 55 : 0}
-                paddingAngle={useDonutHole ? 2 : 0}
-                labelLine={pieData.length <= 6}
-                label={(props) => <PieLabel {...props} catKey={catKey} />}
-              >
-                {pieData.map((entry, i) => {
-                  const uniqueSliceValue = entry[catKey] ?? `slice-${i}`;
-                  return (
-                    <Cell 
-                      key={`cell-${uniqueSliceValue}-${i}`} 
-                      fill={COLORS[i % COLORS.length]} 
-                      stroke="#fff"
-                      strokeWidth={1}
-                    />
-                  );
-                })}
-              </Pie>
-              <Tooltip content={<PremiumTooltip />} />
-              <Legend 
-                wrapperStyle={{ fontSize: 11, paddingTop: 10 }} 
-                layout="horizontal"
-                align="center"
-                verticalAlign="bottom"
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      );
-    }
-
-    default:
-      return <EmptyState message={`PieRenderer: unknown type "${chart.type}"`} />;
-  }
 }

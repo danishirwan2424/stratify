@@ -428,6 +428,8 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
+// ─── Actions ────────────────────────────────────────────────────────────────
+
   const handleAction = useCallback((action: Action) => {
     setDashboard((prev) => {
       if (!prev) return prev;
@@ -445,9 +447,14 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
             ],
           };
         case "update_chart_type":
+          // PREVENT GLOBAL OVERWRITE: 
+          // Only change if explicitly targeting a layout, otherwise leave charts intact
           return {
             ...prev,
-            charts: prev.charts.map((c) => ({ ...c, type: action.chart_type })),
+            // If you want it to change nothing in the existing charts, simply return prev.charts:
+            charts: prev.charts, 
+            // Alternatively, if you are updating the dashboard wrapper structure configuration itself:
+            dashboard_type: action.chart_type 
           };
         case "remove_last_chart":
           return { ...prev, charts: prev.charts.slice(0, -1) };
@@ -567,19 +574,33 @@ fetch(`http://127.0.0.1:8000/dashboards/${id}`)
         <ToolsPanel onAction={handleAction} data={dashboard.data} />
 
         {/* Centre canvas */}
+{/* Centre canvas */}
         <main className="flex-1 overflow-auto p-0 bg-[#e1e4e8]">
-          <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto">
-            {showTable ? (
-              <DataTable data={dashboard.data} />
-            ) : !hasData || !hasCharts ? (
+          <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto relative">
+            
+            {/* Empty State Fallback (Stays if completely empty) */}
+            {(!hasData || !hasCharts) && (
               <EmptyState hasData={hasData} />
-            ) : (
-              <DashboardRenderer
-                charts={dashboard.charts}
-                data={dashboard.data}
-                onRemove={handleRemoveChart}
-              />
             )}
+
+            {hasData && hasCharts && (
+              <>
+                {/* Data View Container - Controlled via hidden attribute */}
+                <div className={showTable ? "h-full w-full block" : "hidden"}>
+                  <DataTable data={dashboard.data} />
+                </div>
+
+                {/* Charts View Container - Kept alive in DOM to prevent layout position resets */}
+                <div className={!showTable ? "h-full w-full block" : "hidden"}>
+                  <DashboardRenderer
+                    charts={dashboard.charts}
+                    data={dashboard.data}
+                    onRemove={handleRemoveChart}
+                  />
+                </div>
+              </>
+            )}
+
           </div>
         </main>
 
