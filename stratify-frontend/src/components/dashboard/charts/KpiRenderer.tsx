@@ -57,20 +57,25 @@ export default function KpiRenderer({ chart, data }: ChartProps) {
       </div>
 
       {/* HORIZONTAL METRIC CARDS */}
-      <div className="grid grid-cols-3 gap-2.5 my-auto text-center">
-        <div className="flex flex-col justify-center p-2 rounded-xl bg-indigo-50/40 border border-indigo-100/30">
-          <span className="text-[10px] font-semibold tracking-wide text-gray-400 uppercase mb-0.5">Total Sum</span>
-          <div className="text-xl font-extrabold tracking-tight text-indigo-950">{formatNumber(totalSum)}</div>
-        </div>
-        <div className="flex flex-col justify-center p-2 rounded-xl bg-emerald-50/40 border border-emerald-100/30">
-          <span className="text-[10px] font-semibold tracking-wide text-gray-400 uppercase mb-0.5">Average</span>
-          <div className="text-xl font-extrabold tracking-tight text-emerald-950">{formatNumber(averageValue)}</div>
-        </div>
-        <div className="flex flex-col justify-center p-2 rounded-xl bg-amber-50/40 border border-amber-100/30">
-          <span className="text-[10px] font-semibold tracking-wide text-gray-400 uppercase mb-0.5">Latest</span>
-          <div className="text-xl font-extrabold tracking-tight text-amber-950">{formatNumber(latestValue)}</div>
-        </div>
-      </div>
+<div className="grid grid-cols-3 gap-2.5 h-full text-center">
+  {/* Total Sum - Indigo */}
+  <div className="flex flex-col justify-center p-3 rounded-xl bg-indigo-100 border border-indigo-200/80 shadow-sm">
+    <span className="text-[10px] font-bold tracking-wide text-indigo-600/80 uppercase mb-0.5">Total Sum</span>
+    <div className="text-xl font-extrabold tracking-tight text-indigo-950">{formatNumber(totalSum)}</div>
+  </div>
+
+  {/* Average - Emerald */}
+  <div className="flex flex-col justify-center p-3 rounded-xl bg-emerald-100 border border-emerald-200/80 shadow-sm">
+    <span className="text-[10px] font-bold tracking-wide text-emerald-700/80 uppercase mb-0.5">Average</span>
+    <div className="text-xl font-extrabold tracking-tight text-emerald-950">{formatNumber(averageValue)}</div>
+  </div>
+
+  {/* Latest - Amber */}
+  <div className="flex flex-col justify-center p-3 rounded-xl bg-amber-100 border border-amber-200/80 shadow-sm">
+    <span className="text-[10px] font-bold tracking-wide text-amber-700/80 uppercase mb-0.5">Latest</span>
+    <div className="text-xl font-extrabold tracking-tight text-amber-950">{formatNumber(latestValue)}</div>
+  </div>
+</div>
 
       {/* BRAIN CONTAINER TEXT FEEDBACK */}
       <div className="my-2 p-2.5 rounded-xl bg-slate-50/90 border border-slate-100 text-[11px] text-slate-700 space-y-1.5">
