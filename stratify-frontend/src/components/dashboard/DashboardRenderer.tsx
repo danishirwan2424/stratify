@@ -37,12 +37,15 @@ const RESIZE_CURSORS: Record<ResizeDir, string> = {
 function buildCard(chart: ChartConfig, i: number, zIndex: number): CardState {
   const col = i % 2;
   const row = Math.floor(i / 2);
+
+  const isKpi = chart.type === "kpi_card";
+
   return {
     id: (chart.id ?? i).toString(),
     x: CANVAS_PADDING + col * (CARD_DEFAULT_WIDTH + GAP),
     y: CANVAS_PADDING + row * (CARD_DEFAULT_HEIGHT + GAP),
-    width: CARD_DEFAULT_WIDTH,
-    height: CARD_DEFAULT_HEIGHT,
+    width: isKpi ? 320 : CARD_DEFAULT_WIDTH,
+    height: isKpi ? 180 : CARD_DEFAULT_HEIGHT,
     zIndex,
   };
 }
@@ -309,6 +312,21 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
         {cards.map((card) => {
           const chart = activeCharts.find((c, i) => (c.id ?? i).toString() === card.id);
           if (!chart) return null;
+
+          if (data && data.length > 0 && chart.y) {
+            const sampleRow = data[0];
+            // If the explicit key is completely missing even case-insensitively, fix it
+            const resolvedKey = Object.keys(sampleRow).find(
+              (k) => k.toLowerCase().trim() === chart.y?.toLowerCase().trim()
+            );
+            
+            if (!resolvedKey) {
+              // Fallback strategy: automatically point to the first available data column
+              const fallbackKey = Object.keys(sampleRow).find(k => typeof sampleRow[k] ===          'number') || Object.keys(sampleRow)[1];
+              chart.y = fallbackKey; 
+            }
+          }
+
           const chartIndex = activeCharts.indexOf(chart);
 
           return (

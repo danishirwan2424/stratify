@@ -9,6 +9,7 @@ import type {
   ChartConfig,
   DashboardDataRow,
 } from "./types/dashboard.types";
+import KpiRenderer from "./charts/KpiRenderer";
 
 type Props = {
   chart: ChartConfig;
@@ -29,13 +30,18 @@ export default function ChartRenderer({
         <strong className="mx-1">{chart.type}</strong>
         is not supported by this renderer.
       </div>
-    );
+     );
   }
 
   switch (chart.type) {
+    case "kpi_card":
+      return <KpiRenderer chart={chart} data={data} />;
+      
     case "bar_chart":
     case "grouped_bar_chart":
+    case "grouped_bar":
     case "stacked_bar_chart":
+    case "stacked_bar":
     case "line_chart":
     case "area_chart":
     case "scatter_chart":

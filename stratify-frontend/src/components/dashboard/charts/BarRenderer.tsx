@@ -35,7 +35,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
 
   const isCategorical = typeof data?.[0]?.[x] === "string";
   const processedData =
-    isCategorical && chart.type !== "stacked_bar"
+    isCategorical && chart.type !== "stacked_bar_chart"
       ? groupByCategory(data, x, y, "avg")
       : data;
 
@@ -62,7 +62,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
         );
 
       /* ───────────────── GROUPED BAR ───────────────── */
-      case "grouped_bar":
+      case "grouped_bar_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={processedData}>
@@ -92,7 +92,8 @@ export default function BarRenderer({ chart, data }: ChartProps) {
         );
 
       /* ───────────────── STACKED BAR ───────────────── */
-      case "stacked_bar": {
+      case "stacked_bar":
+      case "stacked_bar_chart": {
         const metrics = [y, y2].filter(Boolean) as string[];
 
         const normalizedData = data.map((row) => {
