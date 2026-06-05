@@ -143,6 +143,13 @@ def _apply_style(chart: dict[str, Any]) -> dict[str, Any]:
     chart["style"].setdefault("font_family", FONT_FAMILY)
     chart["style"].setdefault("background",  "#1A1D2E")
     chart["style"].setdefault("border",      "rgba(255,255,255,0.08)")
+
+    if chart.get("type") == "kpi_card":
+        chart.setdefault("width", 3)
+        chart.setdefault("height", 2)
+    else:
+        chart.setdefault("width", 6)
+        chart.setdefault("height", 4)
     return chart
 
 

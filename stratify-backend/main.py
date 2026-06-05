@@ -543,13 +543,29 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
 @app.put("/dashboards/{dashboard_id}")
 async def update_dashboard(dashboard_id: int, payload: dict):
     if not db_pool:
-        raise HTTPException(status_code=500, detail="Database instance missing.")
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+        
     try:
         dashboard = payload.get("dashboard")
         title = payload.get("title")
 
         if not dashboard:
-            raise HTTPException(status_code=400, detail="Dashboard data required")
+            raise HTTPException(status_code=400, detail="Dashboard object data payload required")
+
+        # 1. EXTRACT CHARTS Safely
+        charts_list = dashboard.get("selected_charts") or dashboard.get("charts") or []
+        
+        # 2. CAPTURE SIZES/GRID ARRAYS
+        # Many layout frameworks send sizing separate from the chart configurations
+        layout_grid = dashboard.get("layout") or dashboard.get("grid_config") or dashboard.get("layouts") or None
+
+        # 3. CONSTRUCT ENHANCED BLUPEPRINT
+        # Base it off the current layout payload structure 
+        updated_layout_config = dict(dashboard)
+        updated_layout_config["charts"] = charts_list
+        
+        if layout_grid is not None:
+            updated_layout_config["layout"] = layout_grid
 
         async with db_pool.acquire() as connection:
             row = await connection.fetchrow(
@@ -558,24 +574,29 @@ async def update_dashboard(dashboard_id: int, payload: dict):
                 SET title = $1,
                     layout_config = $2
                 WHERE dashboard_id = $3
-                RETURNING dashboard_id
+                RETURNING dashboard_id, title, layout_config
                 """,
-                title, json.dumps(dashboard, default=str), dashboard_id
+                title, json.dumps(updated_layout_config, default=str), dashboard_id
             )
             
         if not row:
-            raise HTTPException(status_code=404, detail="Dashboard not found")
+            raise HTTPException(status_code=404, detail="Dashboard target record matching ID not found")
+
+        saved_layout = row["layout_config"]
+        if isinstance(saved_layout, str):
+            saved_layout = json.loads(saved_layout)
 
         return {
-            "message": "Dashboard updated successfully",
-            "dashboard_id": dashboard_id,
+            "message": "Saved successfully", 
+            "dashboard": saved_layout
         }
+
     except HTTPException:
         raise
     except Exception as e:
-        print("UPDATE ERROR:", str(e))
+        print("DATABASE UPDATE EXCEPTION PIPELINE ERROR:", str(e))
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Database update failed cleanly: {str(e)}")
 
 
 @app.delete("/dashboards/{dashboard_id}")

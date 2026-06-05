@@ -27,6 +27,8 @@ export type Chart = {
   type: string;
   metric?: string;
   title?: string;
+  width?: number;
+  height?: number;
   [key: string]: unknown;
 };
 
@@ -43,7 +45,8 @@ export type Action =
   | { action: "add_chart"; chart: Chart }
   | { action: "add_kpi"; metric: string }
   | { action: "update_chart_type"; chart_type: string }
-  | { action: "remove_last_chart" };
+  | { action: "remove_last_chart" }
+  | { action: "sync_layout"; updatedCards: any[] };
 
 type FetchState = "loading" | "idle" | "error";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -164,7 +167,7 @@ function SaveButton({
   title: string;
   id: string | undefined;
   isDirty: boolean;
-  onSaved: () => void;
+  onSaved: (updatedCharts: Chart[]) => void;
 }) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,18 +178,26 @@ function SaveButton({
     setSaveState("saving");
 
     try {
+      const payload = {
+        title,
+        dashboard: {
+          dashboard_type: dashboard.dashboard_type,
+          selected_charts: dashboard.charts, 
+          data: dashboard.data
+        }
+      };
+
       const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dashboard, title }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error();
-
       const data = await res.json();
 
       setSaveState("saved");
-      onSaved();
+      onSaved(dashboard.charts);
 
       Swal.fire({
         icon: "success",
@@ -209,7 +220,10 @@ function SaveButton({
       console.error(error);
     } finally {
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setSaveState("idle"), 2500);
+      // FIXED: Safely sets timeout references to prevent memory updates if unmounted
+      timerRef.current = setTimeout(() => {
+        setSaveState("idle");
+      }, 2500);
     }
   };
 
@@ -389,16 +403,14 @@ export default function DashboardPage() {
       })
       .then((data) => {
         setDashboard({
-          charts: data.dashboard?.charts ?? [],
+          charts: data.dashboard?.selected_charts ?? data.dashboard?.charts ?? [],
           data: data.dashboard?.data ?? [],
           dashboard_type: data.dashboard?.dashboard_type,
           dataset_id: data.dataset_id,
           dashboard_id: id,
         });
 
-        // FIXED: Force initial loaded screen to default to the Charts canvas view
         setShowTable(false);
-
         setDashboardTitle(data.title ?? "Untitled Dashboard");
         setFetchState("idle");
         setIsDirty(false);
@@ -422,36 +434,81 @@ export default function DashboardPage() {
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
-  const handleAction = useCallback((action: Action) => {
-    setDashboard((prev) => {
-      if (!prev) return prev;
-      switch (action.action) {
-        case "add_chart": {
-          const fixedChart = validateChartConfig(action.chart, prev.data as any[]);
-          return { ...prev, charts: [...prev.charts, fixedChart] };
-        }
-        case "add_kpi":
-          return {
-            ...prev,
-            charts: [
-              ...prev.charts,
-              { type: "kpi_card", metric: action.metric, title: `Total ${action.metric}` },
-            ],
-          };
-        case "update_chart_type":
-          return {
-            ...prev,
-            charts: prev.charts, 
-            dashboard_type: action.chart_type 
-          };
-        case "remove_last_chart":
-          return { ...prev, charts: prev.charts.slice(0, -1) };
-        default:
-          return prev;
+const handleAction = useCallback((action: Action) => {
+  setDashboard((prev) => {
+    if (!prev) return prev;
+    switch (action.action) {
+      case "add_chart": {
+        const fixedChart = validateChartConfig(action.chart, prev.data as any[]);
+        return { ...prev, charts: [...prev.charts, fixedChart] };
       }
-    });
-    setIsDirty(true);
-  }, []);
+      case "add_kpi":
+        return {
+          ...prev,
+          charts: [
+            ...prev.charts,
+            { type: "kpi_card", metric: action.metric, title: `Total ${action.metric}` },
+          ],
+        };
+      case "update_chart_type":
+        return {
+          ...prev,
+          dashboard_type: action.chart_type 
+        };
+
+        case "sync_layout":
+  return {
+    ...prev,
+    charts: prev.charts.map((chart, idx) => {
+      // Your DashboardRenderer builds IDs via: (chart.id ?? idx).toString()
+      const matchId = (chart.id ?? idx).toString();
+      const updatedCard = action.updatedCards.find((c) => c.id === matchId);
+
+      if (updatedCard) {
+        return {
+          ...chart,
+          grid_config: {
+            ...chart.grid_config,
+            x: updatedCard.x,
+            y: updatedCard.y,
+            // Saving both keys ensures your code respects dimensions consistently
+            w: updatedCard.width,
+            width: updatedCard.width,
+            h: updatedCard.height,
+            height: updatedCard.height,
+            zIndex: updatedCard.zIndex,
+          },
+        };
+      }
+      return chart;
+    }),
+  };
+      
+      // FIXED: Overwrite structural positions along with width/height adjustments
+      case "update_layout":
+        return {
+          ...prev,
+          charts: prev.charts.map((chart, idx) => 
+            idx === action.index 
+              ? { 
+                  ...chart, 
+                  x: action.x, 
+                  y: action.y, 
+                  width: action.width, 
+                  height: action.height 
+                }
+              : chart
+          )
+        };
+
+      case "remove_last_chart":
+        return { ...prev, charts: prev.charts.slice(0, -1) };
+      default:
+        return prev;
+    }
+  });
+  setIsDirty(true);
+}, []);
 
   const handleRemoveChart = useCallback((index: number) => {
     setDashboard((prev) => {
@@ -470,7 +527,7 @@ export default function DashboardPage() {
   const isAnalytical = dashboard.dashboard_type === "analytical";
 
   const hasCharts = dashboard.charts.length > 0;
-  const hasData = (dashboard.data as unknown[]).length > 0;
+  const hasData = dashboard.data && dashboard.data.length > 0;
 
   return (
     <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
@@ -550,7 +607,16 @@ export default function DashboardPage() {
           title={dashboardTitle}
           id={id}
           isDirty={isDirty}
-          onSaved={() => setIsDirty(false)}
+          onSaved={(updatedCharts) => {
+            setIsDirty(false);
+            setDashboard((prev) => {
+              if (!prev) return null;
+              return {
+                ...prev,
+                charts: updatedCharts,
+              };
+            });
+          }}
         />
       </div>
 
@@ -563,12 +629,10 @@ export default function DashboardPage() {
         <main className="flex-1 overflow-auto p-0 bg-[#e1e4e8]">
           <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto relative">
             
-            {/* Empty State Fallback */}
-            {(!hasData || !hasCharts) && (
-              <EmptyState hasData={hasData} />
-            )}
-
-            {hasData && hasCharts && (
+            {/* FIXED: Conditional rendering structure decoupled so that Data View remains functional even with 0 charts */}
+            {!hasData ? (
+              <EmptyState hasData={false} />
+            ) : (
               <>
                 {/* Data View Container */}
                 <div className={showTable ? "h-full w-full block" : "hidden"}>
@@ -577,11 +641,19 @@ export default function DashboardPage() {
 
                 {/* Charts View Container */}
                 <div className={!showTable ? "h-full w-full block" : "hidden"}>
-                  <DashboardRenderer
-                    charts={dashboard.charts}
-                    data={dashboard.data}
-                    onRemove={handleRemoveChart}
-                  />
+                  {!hasCharts ? (
+                    <EmptyState hasData={true} />
+                  ) : (
+                    <DashboardRenderer
+                      charts={dashboard.charts}
+                      data={dashboard.data}
+                      onRemove={handleRemoveChart}
+                      // MATCHED: Sends the CardState layout snapshot arrays directly to state handler
+                      onLayoutChange={(updatedCards) =>
+                        handleAction({ action: "sync_layout", updatedCards })
+                      }
+                    />
+                  )}
                 </div>
               </>
             )}
@@ -591,7 +663,7 @@ export default function DashboardPage() {
 
         {/* Right panel */}
         <div
-          className={`shrink-0 h-full border-l border-slate-200 ${
+          className={`shrink-0 h-full border-l border-slate-200 transition-all ${
             isAnalytical ? "w-96" : "w-80"
           }`}
         >

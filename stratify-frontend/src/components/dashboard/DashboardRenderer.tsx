@@ -6,6 +6,8 @@ type Props = {
   charts: ChartConfig[];
   data: DashboardDataRow[];
   onRemove?: (idOrIndex: string | number) => void;
+  // ── ADDED: Callback to notify parent of layout/size mutations ──
+  onLayoutChange?: (updatedCards: CardState[]) => void;
 };
 
 type CardState = {
@@ -50,6 +52,18 @@ function clampZoom(z: number) {
 }
 
 function buildCard(chart: ChartConfig, i: number, zIndex: number): CardState {
+  // If the chart already has saved canvas geometry, respect it!
+  if (chart.grid_config) {
+    return {
+      id: (chart.id ?? i).toString(),
+      x: chart.grid_config.x ?? (CANVAS_PADDING + (i % 2) * (CARD_DEFAULT_WIDTH + GAP)),
+      y: chart.grid_config.y ?? (CANVAS_PADDING + Math.floor(i / 2) * (CARD_DEFAULT_HEIGHT + GAP)),
+      width: chart.grid_config.w ?? chart.grid_config.width ?? CARD_DEFAULT_WIDTH,
+      height: chart.grid_config.h ?? chart.grid_config.height ?? CARD_DEFAULT_HEIGHT,
+      zIndex: chart.grid_config.zIndex ?? zIndex
+    };
+  }
+
   const col = i % 2;
   const row = Math.floor(i / 2);
   const isKpi = chart.type === "kpi_card";
@@ -63,7 +77,7 @@ function buildCard(chart: ChartConfig, i: number, zIndex: number): CardState {
   };
 }
 
-export default function DashboardRenderer({ charts, data, onRemove }: Props) {
+export default function DashboardRenderer({ charts, data, onRemove, onLayoutChange }: Props) {
   const activeCharts = useMemo(
     () => (charts || []).filter((c) => c && c.required !== false),
     [charts]
@@ -74,37 +88,58 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
   );
 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
-  
-  // ── REFACTOR: State hook track to allow styling updates ──────────────────
   const [isZooming, setIsZooming] = useState(false);
   const isInteractingRef = useRef(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const maxZRef = useRef(activeCharts.length + 1);
 
-  useEffect(() => {
-    const incomingIds = new Set(activeCharts.map((c, i) => (c.id ?? i).toString()));
-    setCards((prev) => {
-      const existingMap = new Map(prev.map((c) => [c.id, c]));
-      const kept = prev.filter((c) => incomingIds.has(c.id));
-      const added: CardState[] = [];
-      activeCharts.forEach((chart, i) => {
-        const id = (chart.id ?? i).toString();
-        if (!existingMap.has(id)) {
-          maxZRef.current += 1;
-          added.push(buildCard(chart, i, maxZRef.current));
-        }
-      });
-      if (added.length === 0 && kept.length === prev.length) return prev;
-      return [...kept, ...added];
+useEffect(() => {
+  const incomingIds = new Set(activeCharts.map((c, i) => (c.id ?? i).toString()));
+  
+  setCards((prev) => {
+    const existingMap = new Map(prev.map((c) => [c.id, c]));
+    
+    // Instead of completely reconstructing or discarding properties, 
+    // update items to respect incoming geometric configurations from parent props
+    return activeCharts.map((chart, i) => {
+      const id = (chart.id ?? i).toString();
+      const existingCard = existingMap.get(id);
+
+      if (chart.grid_config) {
+        // If parent holds absolute coordinates, use them immediately
+        return {
+          id,
+          x: chart.grid_config.x ?? (existingCard?.x ?? (CANVAS_PADDING + (i % 2) * (CARD_DEFAULT_WIDTH + GAP))),
+          y: chart.grid_config.y ?? (existingCard?.y ?? (CANVAS_PADDING + Math.floor(i / 2) * (CARD_DEFAULT_HEIGHT + GAP))),
+          width: chart.grid_config.w ?? chart.grid_config.width ?? (existingCard?.width ?? CARD_DEFAULT_WIDTH),
+          height: chart.grid_config.h ?? chart.grid_config.height ?? (existingCard?.height ?? CARD_DEFAULT_HEIGHT),
+          zIndex: chart.grid_config.zIndex ?? (existingCard?.zIndex ?? (i + 1)),
+        };
+      }
+
+      // Fallback to preserve coordinates if they were manipulated locally beforehand
+      if (existingCard) {
+        return existingCard;
+      }
+
+      // Brand new chart item initialized dynamically
+      maxZRef.current += 1;
+      return buildCard(chart, i, maxZRef.current);
     });
-  }, [activeCharts]);
+  });
+}, [activeCharts]);
 
   const bringToFront = useCallback((id: string) => {
     maxZRef.current += 1;
     const z = maxZRef.current;
-    setCards((prev) => prev.map((c) => (c.id === id ? { ...c, zIndex: z } : c)));
-  }, []);
+    setCards((prev) => {
+      const updated = prev.map((c) => (c.id === id ? { ...c, zIndex: z } : c));
+      // Notify database of order sorting update if callback available
+      if (onLayoutChange) onLayoutChange(updated);
+      return updated;
+    });
+  }, [onLayoutChange]);
 
   const cardsRef = useRef(cards);
   useEffect(() => { cardsRef.current = cards; }, [cards]);
@@ -131,7 +166,6 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
     []
   );
 
-  // ── FIX: Upgraded Wheel Listener with Pointer Blocker ──────────────────────
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -273,11 +307,16 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
       isInteractingRef.current = false;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+      
+      // ── ADDED: Sync with database upon finishing drag ──
+      if (onLayoutChange) {
+        onLayoutChange(cardsRef.current);
+      }
     };
 
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-  }, [bringToFront]);
+  }, [bringToFront, onLayoutChange]);
 
   const resizeState = useRef<{
     id: string; dir: ResizeDir;
@@ -335,11 +374,16 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
       isInteractingRef.current = false;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+
+      // ── ADDED: Sync with database upon finishing resize ──
+      if (onLayoutChange) {
+        onLayoutChange(cardsRef.current);
+      }
     };
 
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-  }, [bringToFront]);
+  }, [bringToFront, onLayoutChange]);
 
   const zoomAtCenter = useCallback((delta: number) => {
     const container = containerRef.current;
@@ -408,7 +452,6 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {/* ── CANVAS CONTAINER ───────────────────────────────────────────────── */}
       <div
         ref={containerRef}
         className="w-full h-full overflow-hidden select-none"
@@ -419,10 +462,8 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
           backgroundColor: "#f8f8fc",
         }}
         onMouseDown={onContainerMouseDown}
-        // Native conditional performance handler safely blocking mouse events on inner elements
         data-zooming={isZooming ? "true" : "false"} 
       >
-        {/* ── TRANSFORM LAYER ──────────────────────────────────────────────── */}
         <div
           style={{
             position: "absolute",
@@ -468,7 +509,6 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
                 className="group/card"
                 onMouseDown={() => bringToFront(card.id)}
               >
-                {/* Card shell */}
                 <div
                   style={{
                     width: "100%", height: "100%",
@@ -481,8 +521,7 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
                   }}
                   className="group-hover/card:!border-indigo-300 group-hover/card:!shadow-xl"
                 >
-                  {/* Toolbar */}
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px 8px", borderBottom: "1px solid rgba(0,0,0,0.05)", flexShrink: 0, background: "linear-gradient(to bottom, rgba(248,248,252,0.9), rgba(255,255,255,0))" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifycontent: "space-between", padding: "10px 14px 8px", borderBottom: "1px solid rgba(0,0,0,0.05)", flexShrink: 0, background: "linear-gradient(to bottom, rgba(248,248,252,0.9), rgba(255,255,255,0))" }}>
                     <div
                       onMouseDown={(e) => onDragMouseDown(e, card.id)}
                       style={{ display: "flex", alignItems: "center", gap: 5, cursor: "grab", padding: "3px 8px", borderRadius: 6, userSelect: "none", fontSize: 11, fontWeight: 600, letterSpacing: "0.04em", color: "#9ca3af", background: "transparent", transition: "background 0.15s, color 0.15s" }}
@@ -516,14 +555,12 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
                     </div>
                   </div>
 
-                  {/* Chart title */}
                   {chart.title && (
                     <div style={{ padding: "10px 16px 0", fontSize: 13, fontWeight: 700, color: "#1e1b4b", letterSpacing: "-0.02em", flexShrink: 0, userSelect: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {chart.title}
                     </div>
                   )}
 
-                  {/* ── FIX: pointer-events relies on reactive isZooming state state ── */}
                   <div style={{ flex: 1, minHeight: 0, padding: "8px 12px 12px" }}>
                     {chart.type && data?.length ? (
                       <div style={{ width: "100%", height: "100%", pointerEvents: isZooming ? "none" : "auto" }}>
@@ -536,7 +573,6 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
                     )}
                   </div>
 
-                  {/* SE resize hint */}
                   <div
                     onMouseDown={(e) => onResizeMouseDown(e, card.id, "se")}
                     style={{ position: "absolute", bottom: 6, right: 6, width: 14, height: 14, opacity: 0, transition: "opacity 0.2s", cursor: "nwse-resize" }}
@@ -549,12 +585,10 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
                   </div>
                 </div>
 
-                {/* Resize handles */}
                 <div style={{ position: "absolute", inset: -HANDLE_SIZE / 2, pointerEvents: "none" }}>
                   {renderHandles(card)}
                 </div>
 
-                {/* Hover ring */}
                 <div style={{ position: "absolute", inset: -2, borderRadius: 18, border: "2px solid transparent", pointerEvents: "none", transition: "border-color 0.2s" }} className="group-hover/card:!border-indigo-300" />
               </div>
             );
@@ -562,7 +596,7 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
         </div>
       </div>
 
-      {/* ── TOOLBAR: bottom-left ──────────────────────────────────────────────── */}
+      {/* Toolbar */}
       <div className="absolute bottom-4 left-4 z-[99] flex items-center gap-1 bg-white/90 backdrop-blur-md px-2 py-1.5 rounded-xl border border-indigo-100 shadow-lg select-none">
         <button
           onClick={zoomOut}
@@ -611,7 +645,7 @@ export default function DashboardRenderer({ charts, data, onRemove }: Props) {
         </button>
       </div>
 
-      {/* ── HINT BAR ───────────────────────────────────────────────────────────── */}
+      {/* Hint Bar */}
       <div className="absolute bottom-4 right-4 z-[99] flex items-center gap-2 text-[10px] text-gray-400 bg-white/70 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-gray-100 select-none pointer-events-none">
         <span><kbd className="font-mono bg-gray-100 text-gray-500 px-1 py-0.5 rounded text-[9px]">Ctrl</kbd> + scroll zoom</span>
         <span className="text-gray-200">·</span>

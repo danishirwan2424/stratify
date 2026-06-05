@@ -34,59 +34,85 @@ function getCurrentUser(): { user_id: number } | null {
 // =========================
 // PROJECT CARD
 // =========================
+// =========================
+// PROJECT CARD
+// =========================
 function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) {
   const [openMenu, setOpenMenu] = useState(false);
 
-  const firstChart = project.layout_config?.charts?.[0];
+  const charts = project.layout_config?.charts || [];
   const data = project.layout_config?.data || [];
 
   return (
     <div
-      className="group relative p-4 border rounded-lg bg-white hover:shadow-md transition cursor-pointer"
+      className="group relative p-4 border rounded-lg bg-white hover:shadow-md transition cursor-pointer flex flex-col justify-between select-none"
       onClick={() => window.open(`/dashboard/${project.dashboard_id}`, "_blank")}
     >
-      <h4 className="font-semibold">{project.title}</h4>
+      <div>
+        <h4 className="font-semibold pr-6 truncate">{project.title}</h4>
+        <p className="text-sm text-gray-500">
+          {new Date(project.created_at).toLocaleString()}
+        </p>
+      </div>
 
-      <p className="text-sm text-gray-500">
-        {new Date(project.created_at).toLocaleString()}
-      </p>
-
-      <div className="mt-3 h-32 bg-gray-50 rounded overflow-hidden">
-        {firstChart ? (
-          <DashboardRenderer charts={[firstChart]} data={data} />
+      {/* Mini Preview Container Box */}
+      <div className="mt-3 h-40 bg-[#f8f8fc] rounded-xl border border-gray-100 overflow-hidden relative w-full select-none pointer-events-none">
+        {charts.length > 0 ? (
+          <div 
+            className="absolute origin-top-left"
+            style={{
+              width: "250%", 
+              height: "250%",
+              transform: "scale(0.40)",
+              // CRUCIAL: Absolute interface blocking overrides
+              pointerEvents: "none",
+              userSelect: "none",
+              WebkitUserSelect: "none",
+            }}
+            // CRUCIAL: Blocks any remaining native event captures out of the grid engine
+            onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          >
+            {/* 
+              We omit 'onRemove' and 'onLayoutChange' here! 
+              Without these callbacks, DashboardRenderer will naturally lock down 
+              and won't fire mutations or expose interaction handles.
+            */}
+            <DashboardRenderer charts={charts} data={data} />
+          </div>
         ) : (
-          <div className="flex items-center justify-center h-full text-gray-400 text-sm">
+          <div className="flex items-center justify-center h-full text-gray-400 text-sm bg-gray-50">
             No preview
           </div>
         )}
       </div>
 
+      {/* Context Action Triggers */}
       <button
         onClick={(e) => { e.stopPropagation(); setOpenMenu(!openMenu); }}
-        className="absolute top-2 right-2 p-2 rounded opacity-0 group-hover:opacity-100 hover:bg-gray-100"
+        className="absolute top-2 right-2 p-2 rounded opacity-0 group-hover:opacity-100 hover:bg-gray-100 transition-opacity"
       >
         <MoreVertical size={16} />
       </button>
 
       {openMenu && (
         <div
-          className="absolute top-10 right-2 w-36 bg-white border rounded-lg shadow-lg z-10"
+          className="absolute top-10 right-2 w-36 bg-white border rounded-lg shadow-lg z-50"
           onClick={(e) => e.stopPropagation()}
         >
           <button
-            onClick={() => handleRename(project.dashboard_id)}
+            onClick={() => { handleRename(project.dashboard_id); setOpenMenu(false); }}
             className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 text-sm"
           >
             <Pencil size={14} /> Rename
           </button>
           <button
-            onClick={() => handleShare(project.dashboard_id)}
+            onClick={() => { handleShare(project.dashboard_id); setOpenMenu(false); }}
             className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 text-sm"
           >
             <Share2 size={14} /> Share
           </button>
           <button
-            onClick={() => handleDelete(project.dashboard_id)}
+            onClick={() => { handleDelete(project.dashboard_id); setOpenMenu(false); }}
             className="flex items-center gap-2 w-full px-3 py-2 hover:bg-red-50 text-red-600 text-sm"
           >
             <Trash2 size={14} /> Delete
