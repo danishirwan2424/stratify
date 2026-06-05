@@ -118,7 +118,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
 
               {metrics.map((metric, i) => (
                 <Bar
-                  key={metric}
+                  key={`${metric}-${i}`}
                   dataKey={metric}
                   stackId="a"
                   fill={COLORS[i % COLORS.length]}

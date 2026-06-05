@@ -2,6 +2,12 @@ import pandas as pd
 import traceback
 from typing import Optional
 import re
+import difflib
+
+from sklearn.linear_model import LinearRegression
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import silhouette_score
 
 
 # ─────────────────────────────────────────────
@@ -17,10 +23,20 @@ def _text_cols(df: pd.DataFrame) -> list[str]:
 
 
 def _find_column(df: pd.DataFrame, question: str) -> Optional[str]:
-    """Match a column name from a natural-language question."""
-    for col in sorted(df.columns, key=len, reverse=True):
-        if col.lower() in question or f'"{col.lower()}"' in question:
+    # Sort columns by length (longest first) to prevent sub-string matching bugs
+    sorted_cols = sorted(df.columns, key=len, reverse=True)
+    
+    # 1. Quick direct lowercase match
+    for col in sorted_cols:
+        if col.lower() in question:
             return col
+            
+    # 2. Fallback to fuzzy matching if there's a typo
+    words = question.split()
+    for word in words:
+        matches = difflib.get_close_matches(word, [c.lower() for c in sorted_cols], n=1, cutoff=0.7)
+        if matches:
+            return next(c for c in sorted_cols if c.lower() == matches[0])
     return None
 
 
@@ -117,6 +133,88 @@ def _extract_row_number(question: str) -> Optional[int]:
 # ─────────────────────────────────────────────
 # Intent Handlers
 # ─────────────────────────────────────────────
+
+def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
+    num_cols = _numeric_cols(df)
+    if len(num_cols) < 2:
+        return {
+            "type": "text",
+            "answer": "Clustering requires at least two numeric features to group patterns together.",
+            "columns": clickable_columns,
+            "suggestions": _suggestion_chips()
+        }
+        
+    # Standardize data and handle missing values
+    features = num_cols[:4]  # Let's cap at the first 4 numeric columns for sanity
+    working_df = df[features].dropna()
+    
+    if len(working_df) < 5:
+        return {"type": "text", "answer": "Not enough complete data points to cluster accurately.", "columns": clickable_columns, "suggestions": []}
+
+    # Scale variables so larger metrics don't dominate the distance calculations
+    scaler = StandardScaler()
+    scaled_data = scaler.fit_transform(working_df)
+    
+    # Try to find a specified cluster count (e.g., "3 clusters"), default to 3
+    num_clusters = 3
+    cluster_match = re.search(r"(\d+)\s*cluster", question)
+    if cluster_match:
+        num_clusters = min(max(int(cluster_match.group(1)), 2), 6)
+    else:
+        best_k = 3
+        best_score = -1
+        for k in range(2, 6):
+            if k >= len(working_df):
+                break
+            km = KMeans(n_clusters=k, random_state=42, n_init="auto")
+            labels = km.fit_predict(scaled_data)
+            score = silhouette_score(scaled_data, labels)
+            if score > best_score:
+                best_score = score
+                best_k = k
+        num_clusters = best_k
+
+
+    # Fit K-Means
+    kmeans = KMeans(n_clusters=num_clusters, random_state=42, n_init="auto")
+    working_df["cluster_id"] = kmeans.fit_predict(scaled_data)
+    best_k = 3
+    best_score = -1
+    for k in range(2, 6):
+        km = KMeans(n_clusters=k, random_state=42, n_init="auto")
+        labels = km.fit_predict(scaled_data)
+        score = silhouette_score(scaled_data, labels)
+        if score > best_score:
+            best_score = score
+            best_k = k
+    num_clusters = best_k
+    
+    # Compile cluster statistics summaries
+    cluster_summary_lines = []
+    counts = working_df["cluster_id"].value_counts()
+    
+    for i in range(num_clusters):
+        c_size = counts.get(i, 0)
+        cluster_summary_lines.append(f"| **Cluster {i}** | {c_size:,} rows |")
+
+    answer = (
+        f"### 🧬 K-Means Clustering Allocation\n\n"
+        f"I grouped your rows into **{num_clusters} computational segments** using standard Euclidean distance across: "
+        f"{', '.join(f'`{f}`' for f in features)}.\n\n"
+        f"| Segment Group | Cardinality (Size) |\n"
+        f"|---|---|\n"
+        + "\n".join(cluster_summary_lines)
+    )
+
+    return {
+        "type": "action",
+        "action_type": "UPDATE_TABLE_CLUSTERS",
+        "cluster_assignments": working_df["cluster_id"].to_dict(), # mapping index -> cluster ID
+        "answer": answer,
+        "columns": clickable_columns,
+        "suggestions": _suggestion_chips()
+    }
+
 
 def _handle_overview(df: pd.DataFrame, clickable_columns: list) -> dict:
     rows     = len(df)
@@ -469,6 +567,129 @@ def _handle_chart(df: pd.DataFrame, question: str, clickable_columns: list) -> d
         "suggestions": _suggestion_chips(exclude=["Show me a chart"]),
     }
 
+def _handle_meta_thinking(df: pd.DataFrame, clickable_columns: list) -> dict:
+    """Demonstrates how the engine thinks by immediately executing calculations on the uploaded user file."""
+    if df.empty:
+        return {
+            "type": "text",
+            "answer": (
+                "### 🧠 How I Think\n\n"
+                "I process your data using Python engines (`pandas` and `scikit-learn`) to run natural language intent parsing, "
+                "outlier checks, regression, and clustering algorithms.\n\n"
+                "⚠️ **Right now, I can't show you this in action because no active file data is detected.** Please upload an Excel or CSV file to test my reasoning!"
+            ),
+            "columns": [],
+            "suggestions": _suggestion_chips(),
+        }
+
+    rows = len(df)
+    cols = len(df.columns)
+    num_cols = _numeric_cols(df)
+    
+    # Run immediate baseline background processes on their data
+    outliers = _detect_outliers(df)
+    null_count = int(df.isnull().sum().sum())
+    completeness = (df.notnull().sum().sum() / df.size * 100) if df.size else 0
+
+    # Format localized summaries based on the calculations
+    if outliers:
+        anomaly_text = f"Flagged potential anomalies across **{len(outliers)} numeric column(s)** using the Interquartile Range method: \n   $$IQR = Q_3 - Q_1$$"
+    else:
+        anomaly_text = "Ran an IQR boundary scan across your numeric fields and found **no glaring mathematical outliers**."
+
+    answer = (
+        f"### 🧠 My Live Thinking Process: `{rows:,} Rows` × `{cols} Columns`\n\n"
+        f"Instead of guessing, here is exactly how I just analyzed your uploaded data using my processing pipelines:\n\n"
+        f"1. **Structural Footprint Scan:** I mapped out your data matrix structure. Your file has parsed successfully into "
+        f"**{len(num_cols)} numeric attributes** and **{len(_text_cols(df))} categorical text fields**.\n\n"
+        f"2. **Data Quality Calculation:** I scanned all {df.size:,} cell coordinates. Data integrity checks show "
+        f"**{completeness:.1f}% data completeness** ({null_count:,} total empty cells found).\n\n"
+        f"3. **Statistical Anomaly Evaluation:** {anomaly_text}\n\n"
+        f"--- \n\n"
+        f"### 🚀 Next Step Execution\n"
+        f"Because this data context is live in my memory, I am primed to run deeper statistical models. "
+        f"Tell me what to execute next:\n"
+        f"- *'Run a cluster analysis'* (Applies K-Means segmentation via `scikit-learn` Standard Scaler)\n"
+        f"- *'Show me a trendline'* (Calculates a best-fit Linear Regression line: $y = mx + b$)"
+    )
+
+    return {
+        "type": "text",
+        "answer": answer,
+        "columns": clickable_columns,
+        "suggestions": ["Find trends and outliers", "Calculate key metrics", "Run a cluster segment"],
+    }
+
+
+# ─────────────────────────────────────────────
+# Find Column
+# ─────────────────────────────────────────────
+def _find_column(df: pd.DataFrame, question: str) -> Optional[str]:
+    # Try a quick direct match first
+    for col in df.columns:
+        if col.lower() in question:
+            return col
+            
+    # Fallback to fuzzy matching if the user made a typo
+    words = question.split()
+    for word in words:
+        matches = difflib.get_close_matches(word, [c.lower() for c in df.columns], n=1, cutoff=0.7)
+        if matches:
+            # Find original case-sensitive column name
+            return next(c for c in df.columns if c.lower() == matches[0])
+    return None
+
+def _handle_linear_regression(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
+    num_cols = _numeric_cols(df)
+    if len(num_cols) < 2:
+        return {
+            "type": "text",
+            "answer": "Linear regression requires at least **two numeric columns** (an independent X variable and a dependent Y variable).",
+            "columns": clickable_columns,
+            "suggestions": _suggestion_chips()
+        }
+    
+    x_col = _find_column(df, question) or num_cols[0]
+    remaining_num = [c for c in num_cols if c != x_col]
+    y_col = remaining_num[0] if remaining_num else num_cols[1]
+    
+    clean_df = df[[x_col, y_col]].dropna()
+    if len(clean_df) < 3:
+        return {"type": "text", "answer": "Not enough data entries to calculate a trendline.", "columns": clickable_columns, "suggestions": []}
+        
+    X = clean_df[[x_col]].values
+    y = clean_df[y_col].values
+    
+    model = LinearRegression()
+    model.fit(X, y)
+    
+    slope = model.coef_[0]
+    intercept = model.intercept_
+    r_squared = model.score(X, y)
+    
+    answer = (
+        f"### 📈 Linear Regression Results\n\n"
+        f"I fit a linear model predicting **{y_col}** based on **{x_col}**:\n\n"
+        f"- **Equation:** `{y_col} = ({_format_number(slope)} * {x_col}) + {_format_number(intercept)}`\n"
+        f"- **R² Score:** `{r_squared:.4f}` ({r_squared*100:.1f}% of the variance explained).\n\n"
+        f"> I've pushed a scatter plot with the calculated trendline back to your dashboard viewport."
+    )
+    
+    return {
+        "type": "action",
+        "action_type": "RENDER_REGRESSION_CHART",
+        "chart_config": {
+            "type": "scatter_with_line",
+            "x_axis_field": x_col,
+            "y_axis_field": y_col,
+            "slope": float(slope),
+            "intercept": float(intercept)
+        },
+        "answer": answer,
+        "columns": clickable_columns,
+        "suggestions": _suggestion_chips()
+    }
+
 
 # ─────────────────────────────────────────────
 # Main Entry Point
@@ -478,12 +699,6 @@ def process_ai_query(payload: dict) -> dict:
     """
     Route a natural-language question about a dataset to the right handler.
     Returns a structured response dict with `answer`, `columns`, and `suggestions`.
-
-    Response types:
-      - "text"           — standard markdown answer
-      - "column_display" — raw values for a single column (+ `column` key)
-      - "row_display"    — all fields for a single row   (+ `row_index` key)
-      - "action"         — triggers a frontend action    (+ `action_type`, `chart_config`)
     """
     try:
         raw_question = payload.get("question", "").strip()
@@ -509,6 +724,11 @@ def process_ai_query(payload: dict) -> dict:
                 "suggestions": base_chips,
             }
 
+        # ── Meta-Thinking Trigger ────────────────────
+        thinking_triggers = ["how do you think", "explain your logic", "how do you work", "what is your algorithm"]
+        if any(t in question for t in thinking_triggers):
+            return _handle_meta_thinking(df, clickable)
+            
         # ── Greetings ─────────────────────────────────
         greetings = {"hi", "hello", "hey", "greetings", "yo", "sup", "howdy"}
         if question in greetings:
@@ -567,7 +787,7 @@ def process_ai_query(payload: dict) -> dict:
                 "suggestions": base_chips,
             }
 
-# ── Intent routing ─────────────────────────────
+        # ── Intent routing ─────────────────────────────
         # 1. Row display — check before columns so indices don't trip column matches
         if _is_display_row_intent(question):
             return _handle_show_row(df, question, clickable)
@@ -576,24 +796,33 @@ def process_ai_query(payload: dict) -> dict:
         if _is_display_column_intent(question):
             return _handle_show_column(df, question, clickable)
 
-        # 3. Specific Column Deep Dive / Metrics — PRIORITY CHECK
-        # If a specific column name is found, route here even if "metric" is present
+        # 3. Machine Learning Algorithms (Linear Regression & K-Means Clustering)
+        regression_triggers = ["predict", "regression", "forecast", "line of best fit"]
+        clustering_triggers = ["cluster", "group", "kmeans", "segments"]
+        
+        if any(w in question for w in regression_triggers):
+            return _handle_linear_regression(df, question, clickable)
+
+        if any(w in question for w in clustering_triggers):
+            return _handle_kmeans_clustering(df, question, clickable)
+
+        # 4. Specific Column Deep Dive / Metrics — PRIORITY CHECK
         if "analyze column" in question or "tell me about" in question or _find_column(df, question):
             return _handle_column_analysis(df, question, clickable)
 
-        # 4. Global Dataset Overview
+        # 5. Global Dataset Overview
         if any(w in question for w in ["overview", "summary", "describe", "what's in", "tell me about the data"]):
             return _handle_overview(df, clickable)
 
-        # 5. Global Metrics breakdown (only fires if no specific column is specified)
+        # 6. Global Metrics breakdown (only fires if no specific column is specified)
         if any(w in question for w in ["metric", "statistic", "average", "mean", "calculate"]):
             return _handle_metrics(df, clickable)
 
-        # 6. Global Trends & Outliers
+        # 7. Global Trends & Outliers
         if any(w in question for w in ["trend", "anomal", "outlier", "unusual", "spike", "drop", "weird"]):
             return _handle_trends(df, clickable)
 
-        # 7. Visualization / Charts
+        # 8. Visualization / Charts
         if any(w in question for w in ["chart", "graph", "plot", "visualize", "show me"]):
             return _handle_chart(df, question, clickable)
 
@@ -605,7 +834,7 @@ def process_ai_query(payload: dict) -> dict:
                 f"I wasn't sure exactly what you meant by *\"{raw_question}\"*, "
                 f"but here's a quick snapshot of your data to get you oriented:\n\n"
                 f"{snapshot}\n\n"
-                "Try one of the suggestions below for a more targeted analysis."
+                f"Try one of the suggestions below for a more targeted analysis."
             ),
             "columns": clickable,
             "suggestions": base_chips,

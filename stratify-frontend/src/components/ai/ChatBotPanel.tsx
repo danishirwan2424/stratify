@@ -270,18 +270,13 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
               <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/            30 pointer-events-none" />
                         
               {/* Card Content Wrapper (relative z-10 keeps it above the gloss overlay) */}
-              <div className="relative z-10">
-                <div className="flex items-center gap-2 mb-3 pb-3 border-b border-gray-200/50">
-                  <div className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center              justify-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.05)]">
-                    <Zap size={11} />
-                  </div>
-                  <h2 className="text-[13px] font-bold text-gray-900">{summaryCard.title}</h2>
-                </div>
+              
+                
                         
                 <div className="space-y-2">
                   <FormattedMessage text={summaryCard.content} isUser={false} />
                 </div>
-              </div>
+              
                         
             </div>
             )}
