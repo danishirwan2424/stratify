@@ -8,7 +8,6 @@ import traceback
 import re
 from typing import Optional, Any
 import anyio
-import asyncpg
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,7 +15,7 @@ from dotenv import load_dotenv
 import numpy as np
 import pandas as pd
 from openai import OpenAI
-from contextlib import asynccontextmanager
+import asyncpg  # High-performance asynchronous PostgreSQL driver
 
 # 1. Dynamically find the absolute path of the directory containing main.py
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -306,10 +305,8 @@ async def process_upload(
         file_size = await anyio.to_thread.run_sync(os.path.getsize, file_path)
 
         # 5. ASYNCHRONOUS DATABASE TRANSACTIONS
-# 5. ASYNCHRONOUS DATABASE TRANSACTIONS
         async with db_pool.acquire() as connection:
             async with connection.transaction():
-                # [A] Insert into datasets and retrieve the fresh PK
                 dataset_id = await connection.fetchval(
                     """
                     INSERT INTO datasets (
@@ -322,7 +319,6 @@ async def process_upload(
                     user_id, project_name, file_path, file_type, file_size, len(df), "processed", datetime.now()
                 )
 
-                # [B] Bulk insert the column metadata definitions 
                 column_data = [(dataset_id, col, str(df[col].dtype), idx) for idx, col in enumerate(df.columns)]
                 await connection.executemany(
                     """
@@ -332,29 +328,8 @@ async def process_upload(
                     column_data
                 )
 
-                # 💡 [NEW FIX]: Save the domain intelligence/metadata into dataset_knowledge linked to dataset_id
-                # This pulls the 'domain_hints' layout information created during dashboard generation
-                domain_hints = {
-                    "recommended_x": dashboard.get("recommended_x_axis"),
-                    "recommended_metrics": dashboard.get("recommended_metrics", []),
-                    "recommended_dims": dashboard.get("recommended_dims", []),
-                    "semantic_roles": schema, # or your vocabulary structure
-                }
-                
-                await connection.execute(
-                    """
-                    INSERT INTO dataset_knowledge (dataset_id, vocabulary_data, last_calculated)
-                    VALUES ($1, $2, NOW())
-                    ON CONFLICT (dataset_id) DO UPDATE 
-                    SET vocabulary_data = EXCLUDED.vocabulary_data, last_calculated = NOW()
-                    """,
-                    dataset_id, json.dumps(domain_hints, default=str)
-                )
-
-                # [C] Bind raw records array to configuration blueprint for storage
                 dashboard["data"] = sanitize_records(df.to_dict(orient="records"))
 
-                # [D] Store finalized analytical view asset configuration
                 dashboard_id = await connection.fetchval(
                     """
                     INSERT INTO dashboards
@@ -392,6 +367,7 @@ async def analyze_dataset(id: int):
             row = await connection.fetchrow(
                 "SELECT file_path FROM datasets WHERE dataset_id = $1", id
             )
+
             if not row:
                 row = await connection.fetchrow(
                     """
@@ -462,38 +438,10 @@ async def analyze_dataset(id: int):
                 chart_name = chart["type"].replace("_", " ").title()
                 trends_md += f"* 💡 **{chart_name}** is highly predicted to reveal hidden correlations between your metrics.\n"
 
-        # ---------------------------------------------------------------------------
-        # 💡 ADDED: Recommended Optimization Rules Engine
-        # ---------------------------------------------------------------------------
-        optimization_md = "\n---\n\n### 🛠️ Recommended Optimizations\n\n"
-        optimizations_found = False
-
-        # Rule 1: High row count optimization recommendation
-        if len(df) > 50000:
-            optimization_md += "* 🚀 **Query Performance:** This dataset is large. Consider generating a PostgreSQL index on your heavily queried dimensions.\n"
-            optimizations_found = True
-
-        # Rule 2: Unused Object/String column footprint reduction
-        object_cols = df.select_dtypes(include=["object"]).columns.tolist()
-        if len(object_cols) > 5:
-            optimization_md += f"* 💾 **Memory Footprint:** Found {len(object_cols)} text-based columns. Convert low-cardinality values to categorical structures to maximize compute speed.\n"
-            optimizations_found = True
-
-        # Rule 3: Null value processing efficiency
-        null_counts = df.isnull().sum().sum()
-        if null_counts > 0:
-            optimization_md += f"* 🧼 **Data Integrity:** Detected {null_counts} missing matrix entries. Backfilling via data-profiler engine is recommended before running deep analytics models.\n"
-            optimizations_found = True
-
-        if not optimizations_found:
-            optimization_md += "* ✨ **Perfect State:** Your structural layout and storage configuration are fully optimal for high-speed calculation.\n"
-
-        # ---------------------------------------------------------------------------
-
         return {
             "summary_card": {
                 "title":   "Dataset Intelligence Hub",
-                "content": understanding_md + trends_md + optimization_md, # Merge the blocks
+                "content": understanding_md + trends_md,
             }
         }
 
@@ -856,7 +804,6 @@ async def delete_workspace(workspace_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-#  FIXED ENDING
 @app.delete("/trash/{dashboard_id}")
 async def permanently_delete(dashboard_id: int, user_id: int):
     if not db_pool:
@@ -867,35 +814,35 @@ async def permanently_delete(dashboard_id: int, user_id: int):
                 """
                 SELECT db.dataset_id, d.file_path
                 FROM dashboards db
-                LEFT JOIN datasets d ON db.dataset_id = d.dataset_id
-                WHERE db.dashboard_id = $1 AND db.user_id = $2
+                JOIN datasets d ON db.dataset_id = d.dataset_id
+                WHERE db.dashboard_id = $1
                 """,
-                dashboard_id, user_id
+                dashboard_id
             )
             if not row:
                 raise HTTPException(status_code=404, detail="Dashboard not found")
 
             dataset_id, file_path = row["dataset_id"], row["file_path"]
-
-            # Safely remove underlying storage file if it exists
             if file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
                 except Exception as e:
-                    print(f"[WARN] File delete failed: {e}")
+                    print(f"Failed to delete file: {e}")
 
             async with connection.transaction():
-                if dataset_id:
-                    await connection.execute("DELETE FROM datasets WHERE dataset_id = $1", dataset_id)
-                await connection.execute("DELETE FROM dashboards WHERE dashboard_id = $1 AND user_id = $2", dashboard_id, user_id)
+                await connection.execute("DELETE FROM datasets WHERE dataset_id = $1", dataset_id)
+                await connection.execute(
+                    "DELETE FROM dashboards WHERE dashboard_id = $1 AND user_id = $2",
+                    dashboard_id, user_id
+                )
 
-        return {"message": "Permanently deleted dashboard and related dataset assets."}
+        return {"message": "Project and file deleted permanently"}
     except HTTPException:
         raise
     except Exception as e:
-        print("PERMANENT DELETE ERROR:", str(e))
+        print("DELETE ERROR:", str(e))
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Error deleting project components permanently.")
 
 
 # ---------------------------------------------------------------------------
