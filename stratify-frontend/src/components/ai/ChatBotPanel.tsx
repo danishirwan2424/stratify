@@ -364,6 +364,11 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
         e.target.style.height = `${e.target.scrollHeight}px`;
       }}
       onKeyDown={(e) => {
+        // 🚀 FIX: Prevent parent layouts from capturing and dropping spaces
+        if (e.key === " ") {
+          e.stopPropagation();
+        }
+      
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
           sendMessage();
@@ -372,7 +377,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
       placeholder="Ask Stratify"
       rows={1}
       disabled={sending}
-      className="flex-1 resize-none overflow-y-auto bg-transparent mb-[0.5px] min-h-[22px] max-h-[100px] text-[12px] leading-relaxed text-gray-800 placeholder:text-gray-400 focus:outline-none"
+      className="flex-1 resize-none overflow-y-auto bg-transparent mb-[0.5px] min-h-[22px]    max-h-[100px] text-[12px] leading-relaxed text-gray-800 placeholder:text-gray-400   focus:outline-none"
     />
 <button
   onClick={() => sendMessage()}

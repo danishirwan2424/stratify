@@ -165,12 +165,12 @@ function EditableTitle({
         setDraft(value);
         setEditing(true);
       }}
-      className="group flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white transition-colors"
+      className="group flex items-center gap-2 text-sm font-semibold text-slate-400 hover:text-black transition-colors"
     >
       <span>{value}</span>
       <Pencil
         size={11}
-        className="opacity-0 group-hover:opacity-40 transition-opacity text-slate-400"
+        className="opacity-0 group-hover:opacity-40 transition-opacity text-black"
       />
     </button>
   );

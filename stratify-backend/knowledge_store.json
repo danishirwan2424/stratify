@@ -1,0 +1,856 @@
+{
+  "datasets": [
+    {
+      "source": "01 Retail Inventory \u203a Retail Inventory",
+      "generated_at": "2026-06-06T17:29:42.009783+00:00",
+      "row_count": 1000,
+      "column_count": 11,
+      "column_profiles": [
+        {
+          "column": "Product ID",
+          "semantic": "identifier",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 1000,
+          "top_values": [
+            {
+              "value": "PRD-1001",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1002",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1003",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1004",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1005",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1006",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1007",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1008",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1009",
+              "frequency": 0.001
+            },
+            {
+              "value": "PRD-1010",
+              "frequency": 0.001
+            }
+          ],
+          "sample_values": [
+            "PRD-1001",
+            "PRD-1002",
+            "PRD-1003",
+            "PRD-1004",
+            "PRD-1005"
+          ]
+        },
+        {
+          "column": "Product Name",
+          "semantic": "person",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 80,
+          "top_values": [
+            {
+              "value": "Power Bank",
+              "frequency": 0.022
+            },
+            {
+              "value": "Eye Mask",
+              "frequency": 0.02
+            },
+            {
+              "value": "Highlighters",
+              "frequency": 0.019
+            },
+            {
+              "value": "Dried Fruit",
+              "frequency": 0.019
+            },
+            {
+              "value": "Bluetooth Adapter",
+              "frequency": 0.018
+            },
+            {
+              "value": "Dry Shampoo",
+              "frequency": 0.018
+            },
+            {
+              "value": "Tennis Grip Tape",
+              "frequency": 0.017
+            },
+            {
+              "value": "Spice Rack",
+              "frequency": 0.017
+            },
+            {
+              "value": "Green Tea Bags",
+              "frequency": 0.017
+            },
+            {
+              "value": "Slime Kit",
+              "frequency": 0.017
+            }
+          ],
+          "sample_values": [
+            "Wine Glasses",
+            "Eye Mask",
+            "Resistance Band",
+            "Action Figure",
+            "Serving Tray"
+          ]
+        },
+        {
+          "column": "Category",
+          "semantic": "category",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 8,
+          "top_values": [
+            {
+              "value": "Beauty",
+              "frequency": 0.134
+            },
+            {
+              "value": "Sports & Outdoors",
+              "frequency": 0.132
+            },
+            {
+              "value": "Electronics",
+              "frequency": 0.126
+            },
+            {
+              "value": "Office Supplies",
+              "frequency": 0.126
+            },
+            {
+              "value": "Home & Kitchen",
+              "frequency": 0.124
+            },
+            {
+              "value": "Toys & Games",
+              "frequency": 0.123
+            },
+            {
+              "value": "Grocery",
+              "frequency": 0.119
+            },
+            {
+              "value": "Clothing",
+              "frequency": 0.116
+            }
+          ],
+          "sample_values": [
+            "Home & Kitchen",
+            "Beauty",
+            "Sports & Outdoors",
+            "Toys & Games",
+            "Grocery"
+          ]
+        },
+        {
+          "column": "Supplier Name",
+          "semantic": "person",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 10,
+          "top_values": [
+            {
+              "value": "Premier Merchandise",
+              "frequency": 0.119
+            },
+            {
+              "value": "National Supply Group",
+              "frequency": 0.116
+            },
+            {
+              "value": "Heritage Brands",
+              "frequency": 0.109
+            },
+            {
+              "value": "Coastal Trading",
+              "frequency": 0.103
+            },
+            {
+              "value": "Global Source Direct",
+              "frequency": 0.103
+            },
+            {
+              "value": "United Imports",
+              "frequency": 0.099
+            },
+            {
+              "value": "Pacific Wholesale",
+              "frequency": 0.098
+            },
+            {
+              "value": "Summit Wholesale Inc",
+              "frequency": 0.092
+            },
+            {
+              "value": "Metro Distributors",
+              "frequency": 0.089
+            },
+            {
+              "value": "AllGoods Supply Co",
+              "frequency": 0.072
+            }
+          ],
+          "sample_values": [
+            "Heritage Brands",
+            "Coastal Trading",
+            "National Supply Group",
+            "Pacific Wholesale",
+            "Summit Wholesale Inc"
+          ]
+        },
+        {
+          "column": "Unit Cost",
+          "semantic": "cost",
+          "dtype": "float64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 860,
+          "min": 0.52,
+          "max": 78.79,
+          "mean": 16.0612,
+          "median": 12.43,
+          "std": 14.1721,
+          "skewness": 2.1854,
+          "q1": 7.035,
+          "q3": 20.775,
+          "total": 16061.21,
+          "is_currency_likely": true
+        },
+        {
+          "column": "Retail Price",
+          "semantic": "metric",
+          "dtype": "float64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 922,
+          "min": 1.07,
+          "max": 157.4,
+          "mean": 27.9768,
+          "median": 21.76,
+          "std": 24.9151,
+          "skewness": 2.2929,
+          "q1": 11.9625,
+          "q3": 35.3075,
+          "total": 27976.78,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Opening Stock",
+          "semantic": "metric",
+          "dtype": "int64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 427,
+          "min": 20.0,
+          "max": 499.0,
+          "mean": 262.451,
+          "median": 261.0,
+          "std": 140.1045,
+          "skewness": -0.0149,
+          "q1": 141.75,
+          "q3": 388.0,
+          "total": 262451.0,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Units Sold",
+          "semantic": "quantity",
+          "dtype": "int64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 333,
+          "min": 3.0,
+          "max": 463.0,
+          "mean": 137.04,
+          "median": 108.5,
+          "std": 103.6232,
+          "skewness": 0.8835,
+          "q1": 53.0,
+          "q3": 204.0,
+          "total": 137040.0,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Closing Stock",
+          "semantic": "metric",
+          "dtype": "int64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 323,
+          "min": 4.0,
+          "max": 432.0,
+          "mean": 125.411,
+          "median": 96.0,
+          "std": 99.0235,
+          "skewness": 0.8651,
+          "q1": 44.0,
+          "q3": 190.0,
+          "total": 125411.0,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Reorder Point",
+          "semantic": "metric",
+          "dtype": "int64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 115,
+          "min": 2.0,
+          "max": 119.0,
+          "mean": 44.983,
+          "median": 41.0,
+          "std": 27.5447,
+          "skewness": 0.4698,
+          "q1": 22.0,
+          "q3": 64.25,
+          "total": 44983.0,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Stock Status",
+          "semantic": "category",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 2,
+          "top_values": [
+            {
+              "value": "In Stock",
+              "frequency": 0.851
+            },
+            {
+              "value": "Low Stock",
+              "frequency": 0.149
+            }
+          ],
+          "sample_values": [
+            "Low Stock",
+            "In Stock"
+          ]
+        }
+      ],
+      "vocabulary": {
+        "identifier": [
+          "Product ID"
+        ],
+        "person": [
+          "Product Name",
+          "Supplier Name"
+        ],
+        "category": [
+          "Category",
+          "Stock Status"
+        ],
+        "cost": [
+          "Unit Cost"
+        ],
+        "metric": [
+          "Retail Price",
+          "Opening Stock",
+          "Closing Stock",
+          "Reorder Point"
+        ],
+        "quantity": [
+          "Units Sold"
+        ]
+      },
+      "recommended_x_axis": null,
+      "recommended_metrics": [
+        "Unit Cost",
+        "Retail Price",
+        "Opening Stock",
+        "Units Sold",
+        "Closing Stock"
+      ],
+      "recommended_dims": [
+        "Category",
+        "Stock Status"
+      ],
+      "source_file": "01 Retail Inventory.xlsx",
+      "sheet_name": "Retail Inventory"
+    },
+    {
+      "source": "13 Student Performance \u203a Student Performance",
+      "generated_at": "2026-06-06T17:29:44.218248+00:00",
+      "row_count": 1000,
+      "column_count": 10,
+      "column_profiles": [
+        {
+          "column": "Student ID",
+          "semantic": "identifier",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 244,
+          "top_values": [
+            {
+              "value": "STU-7001",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7017",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7011",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7008",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7020",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7013",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7044",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7042",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7049",
+              "frequency": 0.005
+            },
+            {
+              "value": "STU-7051",
+              "frequency": 0.005
+            }
+          ],
+          "sample_values": [
+            "STU-7001",
+            "STU-7002",
+            "STU-7003",
+            "STU-7004",
+            "STU-7005"
+          ]
+        },
+        {
+          "column": "Student Name",
+          "semantic": "person",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 221,
+          "top_values": [
+            {
+              "value": "Megan Perez",
+              "frequency": 0.014
+            },
+            {
+              "value": "Lisa Hernandez",
+              "frequency": 0.01
+            },
+            {
+              "value": "Matthew Brown",
+              "frequency": 0.01
+            },
+            {
+              "value": "Matthew Moore",
+              "frequency": 0.009
+            },
+            {
+              "value": "Joseph Garcia",
+              "frequency": 0.009
+            },
+            {
+              "value": "Michael Clark",
+              "frequency": 0.009
+            },
+            {
+              "value": "Robert Johnson",
+              "frequency": 0.009
+            },
+            {
+              "value": "Thomas Jackson",
+              "frequency": 0.008
+            },
+            {
+              "value": "Ashley Garcia",
+              "frequency": 0.008
+            },
+            {
+              "value": "Amanda Rodriguez",
+              "frequency": 0.008
+            }
+          ],
+          "sample_values": [
+            "Robert Williams",
+            "David Hernandez",
+            "Joshua Thomas",
+            "Elizabeth Clark",
+            "Christopher Miller"
+          ]
+        },
+        {
+          "column": "Gender",
+          "semantic": "category",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 2,
+          "top_values": [
+            {
+              "value": "Male",
+              "frequency": 0.522
+            },
+            {
+              "value": "Female",
+              "frequency": 0.478
+            }
+          ],
+          "sample_values": [
+            "Male",
+            "Female"
+          ]
+        },
+        {
+          "column": "Department / Major",
+          "semantic": "category",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 10,
+          "top_values": [
+            {
+              "value": "Biology",
+              "frequency": 0.122
+            },
+            {
+              "value": "Business Administration",
+              "frequency": 0.12
+            },
+            {
+              "value": "Chemistry",
+              "frequency": 0.11
+            },
+            {
+              "value": "Mechanical Engineering",
+              "frequency": 0.107
+            },
+            {
+              "value": "Mathematics",
+              "frequency": 0.101
+            },
+            {
+              "value": "English Literature",
+              "frequency": 0.096
+            },
+            {
+              "value": "Economics",
+              "frequency": 0.096
+            },
+            {
+              "value": "Nursing",
+              "frequency": 0.086
+            },
+            {
+              "value": "Psychology",
+              "frequency": 0.084
+            },
+            {
+              "value": "Computer Science",
+              "frequency": 0.078
+            }
+          ],
+          "sample_values": [
+            "Mathematics",
+            "English Literature",
+            "Chemistry",
+            "Psychology",
+            "Nursing"
+          ]
+        },
+        {
+          "column": "Semester",
+          "semantic": "category",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 4,
+          "top_values": [
+            {
+              "value": "Spring 2025",
+              "frequency": 0.268
+            },
+            {
+              "value": "Fall 2023",
+              "frequency": 0.244
+            },
+            {
+              "value": "Spring 2024",
+              "frequency": 0.244
+            },
+            {
+              "value": "Fall 2024",
+              "frequency": 0.244
+            }
+          ],
+          "sample_values": [
+            "Fall 2023",
+            "Spring 2024",
+            "Fall 2024",
+            "Spring 2025"
+          ]
+        },
+        {
+          "column": "Course Name",
+          "semantic": "person",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 79,
+          "top_values": [
+            {
+              "value": "Biochemistry",
+              "frequency": 0.035
+            },
+            {
+              "value": "Business Statistics",
+              "frequency": 0.023
+            },
+            {
+              "value": "Physical Chemistry",
+              "frequency": 0.021
+            },
+            {
+              "value": "Marketing Fundamentals",
+              "frequency": 0.019
+            },
+            {
+              "value": "World Literature",
+              "frequency": 0.018
+            },
+            {
+              "value": "Macroeconomics",
+              "frequency": 0.017
+            },
+            {
+              "value": "Probability & Statistics",
+              "frequency": 0.017
+            },
+            {
+              "value": "Financial Accounting",
+              "frequency": 0.016
+            },
+            {
+              "value": "Fluid Mechanics",
+              "frequency": 0.016
+            },
+            {
+              "value": "Ecology",
+              "frequency": 0.016
+            }
+          ],
+          "sample_values": [
+            "Linear Algebra",
+            "Abstract Algebra",
+            "Calculus II",
+            "Real Analysis",
+            "Literary Theory"
+          ]
+        },
+        {
+          "column": "Credit Hours",
+          "semantic": "category",
+          "dtype": "int64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 2,
+          "min": 3.0,
+          "max": 4.0,
+          "mean": 3.497,
+          "median": 3.0,
+          "std": 0.5002,
+          "skewness": 0.012,
+          "q1": 3.0,
+          "q3": 4.0,
+          "total": 3497.0,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Grade",
+          "semantic": "category",
+          "dtype": "object",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 5,
+          "top_values": [
+            {
+              "value": "B",
+              "frequency": 0.354
+            },
+            {
+              "value": "C",
+              "frequency": 0.254
+            },
+            {
+              "value": "A",
+              "frequency": 0.198
+            },
+            {
+              "value": "D",
+              "frequency": 0.11
+            },
+            {
+              "value": "F",
+              "frequency": 0.084
+            }
+          ],
+          "sample_values": [
+            "A",
+            "B",
+            "F",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "column": "GPA (Semester)",
+          "semantic": "metric",
+          "dtype": "float64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 222,
+          "min": 0.0,
+          "max": 4.0,
+          "mean": 2.4613,
+          "median": 2.79,
+          "std": 1.1507,
+          "skewness": -0.5721,
+          "q1": 1.82,
+          "q3": 3.22,
+          "total": 2461.3,
+          "is_currency_likely": false
+        },
+        {
+          "column": "Attendance %",
+          "semantic": "rate",
+          "dtype": "int64",
+          "count": 1000,
+          "nulls": 0,
+          "unique": 68,
+          "min": 30.0,
+          "max": 100.0,
+          "mean": 78.912,
+          "median": 83.0,
+          "std": 15.1147,
+          "skewness": -1.1532,
+          "q1": 71.0,
+          "q3": 90.0,
+          "total": 78912.0,
+          "is_currency_likely": false
+        }
+      ],
+      "vocabulary": {
+        "identifier": [
+          "Student ID"
+        ],
+        "person": [
+          "Student Name",
+          "Course Name"
+        ],
+        "category": [
+          "Gender",
+          "Department / Major",
+          "Semester",
+          "Credit Hours",
+          "Grade"
+        ],
+        "metric": [
+          "GPA (Semester)"
+        ],
+        "rate": [
+          "Attendance %"
+        ]
+      },
+      "recommended_x_axis": null,
+      "recommended_metrics": [
+        "GPA (Semester)",
+        "Attendance %"
+      ],
+      "recommended_dims": [
+        "Gender",
+        "Department / Major",
+        "Semester"
+      ],
+      "source_file": "13 Student Performance.xlsx",
+      "sheet_name": "Student Performance"
+    }
+  ],
+  "global_vocabulary": {
+    "identifier": [
+      "Student ID",
+      "Product ID"
+    ],
+    "person": [
+      "Supplier Name",
+      "Product Name",
+      "Student Name",
+      "Course Name"
+    ],
+    "category": [
+      "Stock Status",
+      "Department / Major",
+      "Credit Hours",
+      "Category",
+      "Gender",
+      "Grade",
+      "Semester"
+    ],
+    "cost": [
+      "Unit Cost"
+    ],
+    "metric": [
+      "Opening Stock",
+      "Reorder Point",
+      "Closing Stock",
+      "Retail Price",
+      "GPA (Semester)"
+    ],
+    "quantity": [
+      "Units Sold"
+    ],
+    "rate": [
+      "Attendance %"
+    ]
+  },
+  "last_updated": "2026-06-07T01:29:44.413750",
+  "total_datasets": 2,
+  "total_rows_learned": 2000
+}
