@@ -1,3 +1,4 @@
+import React from "react";
 import BarRenderer from "./charts/BarRenderer";
 import PieRenderer from "./charts/PieRenderer";
 import HeatmapRenderer from "./charts/HeatmapRenderer";
@@ -16,7 +17,9 @@ type Props = {
   data: DashboardDataRow[];
 };
 
-export default function ChartRenderer({
+export default React.memo(ChartRenderer);
+
+function ChartRenderer({
   chart,
   data,
 }: Props) {

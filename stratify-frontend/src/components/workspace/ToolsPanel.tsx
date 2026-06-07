@@ -8,7 +8,7 @@ import {
   ScatterChart,
   Sparkles,
 } from "lucide-react";
-
+import { useMemo, useEffect } from "react";
 import { autoChartConfig, autoDetectChart } from "../../utils/chartAuto";
 
 import type {
@@ -88,10 +88,12 @@ function ToolButton({
 
 export default function ToolsPanel({ onAction, data }: Props) {
   // 🔥 Lightweight console summary - logs total row count and column schemas only
-  console.log("[ToolsPanel Ingested Data Summary]:", {
-    totalRows: data?.length || 0,
-    availableColumns: data && data.length > 0 ? Object.keys(data[0]) : [],
-  });
+useEffect(() => {
+    console.log("[ToolsPanel Ingested Data Summary]:", {
+      totalRows: data?.length || 0,
+      availableColumns: data && data.length > 0 ? Object.keys(data[0]) : [],
+    });
+  }, [data]);
 
   const handleChartAdd = (chartType: string) => {
     let chart =

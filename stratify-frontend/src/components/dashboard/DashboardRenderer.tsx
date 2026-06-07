@@ -92,6 +92,16 @@ export default function DashboardRenderer({
     [charts]
   );
 
+  const chartIndexMap = useMemo(() => {
+  const map = new Map<string, number>();
+
+  activeCharts.forEach((chart, i) => {
+    map.set((chart.id ?? i).toString(), i);
+  });
+
+  return map;
+}, [activeCharts]);
+
   // ✨ FIX: Safely resolve and normalize all chart configurations ONCE when data or charts change,
   // preventing heavy parsing loops and reference invalidations from running during pan/zoom animations.
   const resolvedChartsMap = useMemo(() => {
@@ -544,13 +554,12 @@ export default function DashboardRenderer({
     <div className="relative w-full h-full overflow-hidden">
       <div
         ref={containerRef}
-        className="w-full h-full overflow-hidden select-none"
+        className={`w-full h-full overflow-hidden select-none cursor-default transition-colors      duration-200
+          ${isPresentationMode ? "bg-white" : "bg-[#f8f8fc]"}
+          bg-[image:radial-gradient(circle_at_1px_1px,_rgba(139,92,246,0.15)_1.5px,     _transparent_0)]`} // ✨ Changed 'bg-' to 'bg-[image:]'
         style={{
-          background: "radial-gradient(circle at 1px 1px, rgba(99,102,241,0.08) 1px, transparent 0)",
           backgroundSize: `${28 * viewport.zoom}px ${28 * viewport.zoom}px`,
           backgroundPosition: `${viewport.x}px ${viewport.y}px`,
-          backgroundColor: isPresentationMode ? "#ffffff" : "#f8f8fc",
-          cursor: "default",
         }}
         onMouseDown={onContainerMouseDown}
       >
@@ -567,16 +576,15 @@ export default function DashboardRenderer({
           {cards.map((card) => {
             // ✨ Get pre-calculated configuration from cached Map
             const resolvedChart = resolvedChartsMap.get(card.id);
+            const chartIndex = chartIndexMap.get(card.id);
             if (!resolvedChart) return null;
-
-            const chartIndex = activeCharts.findIndex((c, i) => (c.id ?? i).toString() === card.id);
 
             return (
               <div
                 key={card.id}
                 style={{
                   position: "absolute",
-                  left: card.x, top: card.y,
+                  transform: `translate(${card.x}px, ${card.y}px)`,
                   width: card.width, height: card.height,
                   zIndex: card.zIndex,
                 }}
@@ -678,7 +686,10 @@ style={{
                       <div
                         style={{
                           width: "100%", height: "100%",
-                          pointerEvents: isZooming ? "none" : "auto",
+                          pointerEvents:
+                            isZooming || isInteracting
+                              ? "none"
+                              : "auto",
                         }}
                       >
                         <ChartRenderer chart={resolvedChart} data={data} />
