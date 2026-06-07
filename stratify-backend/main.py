@@ -1,5 +1,3 @@
-# main.py
-# This file is the central backend API for the Stratify system.
 from datetime import datetime
 import json
 import os
@@ -8,19 +6,19 @@ import traceback
 import re
 from typing import Optional, Any
 import anyio
+import time
+import logging
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, Request, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import ORJSONResponse
 from dotenv import load_dotenv
 import numpy as np
 import pandas as pd
 from openai import OpenAI
-import asyncpg  # High-performance asynchronous PostgreSQL driver
+import asyncpg
 
-# 1. Dynamically find the absolute path of the directory containing main.py
 current_dir = os.path.dirname(os.path.abspath(__file__))
-
-# 2. Force append it to Python's module lookup array if it isn't there
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
@@ -34,19 +32,10 @@ from python.core.ai_chat import process_ai_query
 
 load_dotenv()
 
-# ---------------------------------------------------------------------------
-# Knowledge Store — loaded once at startup, updated by /api/learn
-# ---------------------------------------------------------------------------
-
 KNOWLEDGE_STORE_PATH = os.path.join(current_dir, "knowledge_store.json")
 
 
 def load_knowledge_context() -> dict:
-    """
-    Load the knowledge_store.json produced by batch_importer.py.
-    Returns an empty structure if the file doesn't exist yet.
-    Intentionally synchronous; file is small and written rarely.
-    """
     if not os.path.exists(KNOWLEDGE_STORE_PATH):
         return {"datasets": [], "global_vocabulary": {}, "total_rows_learned": 0}
     try:
@@ -58,14 +47,6 @@ def load_knowledge_context() -> dict:
 
 
 def build_ai_context_block(knowledge: dict) -> str:
-    """
-    Converts the learned knowledge store into a compact markdown block
-    prepended to every /ai-query system prompt so the AI knows:
-      - What datasets have been ingested
-      - Which columns map to which business concepts
-      - Statistical baselines (min, max, mean, total) per metric column
-      - The most common category values per dimension column
-    """
     if not knowledge.get("datasets"):
         return ""
 
@@ -85,7 +66,6 @@ def build_ai_context_block(knowledge: dict) -> str:
     lines.append("### Dataset Profiles")
     for ds in knowledge["datasets"]:
         lines.append(f"\n**{ds['source']}** ({ds.get('row_count', '?'):,} rows)")
-
         if ds.get("recommended_x_axis"):
             lines.append(f"  - Recommended time axis: `{ds['recommended_x_axis']}`")
         if ds.get("recommended_metrics"):
@@ -101,7 +81,7 @@ def build_ai_context_block(knowledge: dict) -> str:
         if numeric_profiles:
             lines.append("  - Key statistics:")
             for p in numeric_profiles[:4]:
-                col   = p["column"]
+                col = p["column"]
                 parts = []
                 if p.get("total") is not None: parts.append(f"total={p['total']:,.2f}")
                 if p.get("mean")  is not None: parts.append(f"avg={p['mean']:,.2f}")
@@ -148,32 +128,39 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Global async connection pool variable
 db_pool: Optional[asyncpg.Pool] = None
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("stratify-speedometer")
+
+
+@app.middleware("http")
+async def terminal_speedometer(request: Request, call_next):
+    start_time = time.perf_counter()
+    response = await call_next(request)
+    ms = (time.perf_counter() - start_time) * 1000
+    emoji = "⚡ [BLAZING]" if ms < 50 else "🚗 [GOOD]" if ms < 200 else "🐢 [LAGGING]"
+    logger.info(f"{emoji} {request.method} {request.url.path} -> Speed: {ms:.2f}ms | Status: {response.status_code}")
+    return response
 
 
 @app.on_event("startup")
 async def startup_event():
-    """Initialize an asynchronous database connection pool on startup."""
     global db_pool
+    print("⏳ Connecting to database...")
     try:
         db_pool = await asyncpg.create_pool(
-            host=DB_HOST,
-            database=DB_NAME,
-            user=DB_USER,
-            password=DB_PASS,
-            min_size=5,
-            max_size=20
+            host=DB_HOST, database=DB_NAME, user=DB_USER, password=DB_PASS,
+            min_size=5, max_size=20, timeout=10,
         )
-        print("Successfully created connection pool with PostgreSQL database.")
+        print("✅ Database pool ready.")
     except Exception as e:
-        print(f"Failed to create database connection pool: {e}")
-        raise e
+        print(f"❌ DB pool failed: {e}")
+        db_pool = None
 
 
 @app.on_event("shutdown")
 async def shutdown_event():
-    """Safely close connection pool channels during backend shutdown sequence."""
     global db_pool
     if db_pool:
         await db_pool.close()
@@ -196,6 +183,23 @@ def sanitize_records(records: list[dict]) -> list[dict]:
     ]
 
 
+def normalize_y(raw_y: Any) -> str:
+    if isinstance(raw_y, list):
+        return str(raw_y[0]) if raw_y else ""
+    if raw_y is None:
+        return ""
+    return str(raw_y)
+
+def sanitize_charts_list(charts: list) -> list:
+    """Ensure every chart in the list has a normalized string format for y."""
+    if not isinstance(charts, list):
+        return []
+    for chart in charts:
+        if "y" in chart:
+            chart["y"] = normalize_y(chart["y"])
+    return charts
+
+
 # ---------------------------------------------------------------------------
 # Core Upload Execution Pipeline
 # ---------------------------------------------------------------------------
@@ -211,10 +215,8 @@ async def process_upload(
 
     file_path = None
     try:
-        # 1. READ AND STREAM FILE I/O
+        # 1. READ FILE
         file_path = await ExcelService.save_file(file)
-
-        # Safe async thread execution for reading Excel sheets
         df = await anyio.to_thread.run_sync(ExcelService.read_excel, file_path)
 
         # 2. AUTO-TRANSPOSE DETECTOR & HEADER CLEANING
@@ -226,7 +228,6 @@ async def process_upload(
         if is_numeric_cols:
             df = df.T.reset_index()
             new_headers = df.iloc[0].fillna("unnamed_header").astype(str).str.strip()
-
             seen = {}
             unique_headers = []
             for col_name in new_headers:
@@ -236,7 +237,6 @@ async def process_upload(
                 else:
                     seen[col_name] = 0
                     unique_headers.append(col_name)
-
             df.columns = unique_headers
             df = df[1:].reset_index(drop=True)
 
@@ -245,7 +245,7 @@ async def process_upload(
         schema  = await anyio.to_thread.run_sync(Parser.analyze_dataframe, df)
         profile = await anyio.to_thread.run_sync(DataProfiler.profile, df, schema)
 
-        # 3. RUN CHART DETECTIONS & BLUEPRINTS
+        # 3. CHART DETECTION & BLUEPRINTS
         auto      = ChartRecommender.recommend(df)
         dashboard = DashboardGenerator.generate(df, schema, profile, project_type)
 
@@ -261,41 +261,51 @@ async def process_upload(
 
         def process_chart_metrics(charts_list, data_frame):
             for c in charts_list:
-                if c.get("type") in ["pie_chart", "donut_chart"] and "x" in c and "y" in c:
+                if "x" not in c or "y" not in c:
+                    continue
+
+                # FIX: Always normalize y to a plain string.
+                # The recommender can return y as a list, which crashes chart.y.toLowerCase() on the frontend.
+                c["y"] = normalize_y(c["y"])
+
+                if c.get("type") in ["pie_chart", "donut_chart"]:
+                    # Skip if data already pre-aggregated
                     if "data" in c and c["data"]:
                         continue
+                    if "aggregated_data" in c and c["aggregated_data"]:
+                        continue
 
-                    if "aggregated_data" not in c or not c["aggregated_data"]:
-                        cat_col = c["x"]
-                        num_col = c["y"]
+                    cat_col = c["x"]
+                    num_col = c["y"]
 
-                        if cat_col in data_frame.columns and num_col in data_frame.columns:
-                            temp_df = data_frame.copy()
-                            temp_df[cat_col] = temp_df[cat_col].fillna("Uncategorized").astype(str).str.strip()
-                            temp_df[cat_col] = temp_df[cat_col].str.title()
-                            temp_df = temp_df[temp_df[cat_col] != ""]
+                    if cat_col in data_frame.columns and num_col in data_frame.columns:
+                        temp_df = data_frame.copy()
+                        temp_df[cat_col] = (
+                            temp_df[cat_col].fillna("Uncategorized")
+                            .astype(str).str.strip().str.title()
+                        )
+                        temp_df = temp_df[temp_df[cat_col] != ""]
+                        temp_df[num_col] = pd.to_numeric(temp_df[num_col], errors="coerce").fillna(0)
 
-                            temp_df[num_col] = pd.to_numeric(temp_df[num_col], errors='coerce').fillna(0)
+                        grouped_df = temp_df.groupby(cat_col, as_index=False)[num_col].sum()
+                        grouped_df = grouped_df[grouped_df[num_col] > 0]
+                        grouped_df = grouped_df.sort_values(by=[num_col, cat_col], ascending=[False, True])
 
-                            grouped_df = temp_df.groupby(cat_col, as_index=False)[num_col].sum()
-                            grouped_df = grouped_df[grouped_df[num_col] > 0]
-                            grouped_df = grouped_df.sort_values(by=[num_col, cat_col], ascending=[False, True])
+                        if len(grouped_df) > 6:
+                            top_df   = grouped_df.head(5).copy()
+                            other_df = grouped_df.tail(len(grouped_df) - 5)
+                            other_row = pd.DataFrame([{cat_col: "Other Categories", num_col: other_df[num_col].sum()}])
+                            final_df = pd.concat([top_df, other_row], ignore_index=True)
+                        else:
+                            final_df = grouped_df.copy()
 
-                            if len(grouped_df) > 6:
-                                top_df    = grouped_df.head(5).copy()
-                                other_df  = grouped_df.tail(len(grouped_df) - 5)
-                                other_sum = other_df[num_col].sum()
-                                other_row = pd.DataFrame([{cat_col: "Other Categories", num_col: other_sum}])
-                                final_df  = pd.concat([top_df, other_row], ignore_index=True)
-                            else:
-                                final_df = grouped_df.copy()
+                        c["data"] = sanitize_records(final_df.to_dict(orient="records"))
 
-                            c["data"] = sanitize_records(final_df.to_dict(orient="records"))
             return charts_list
 
         dashboard["charts"] = await anyio.to_thread.run_sync(process_chart_metrics, existing_charts, df)
 
-        # 4. PARSE FILENAME METADATA
+        # 4. FILE METADATA
         file_type = "csv"
         if file.filename and "." in file.filename:
             ext = file.filename.split(".")[-1].lower()
@@ -304,26 +314,27 @@ async def process_upload(
 
         file_size = await anyio.to_thread.run_sync(os.path.getsize, file_path)
 
-        # 5. ASYNCHRONOUS DATABASE TRANSACTIONS
+        # 5. DATABASE WRITE
         async with db_pool.acquire() as connection:
             async with connection.transaction():
                 dataset_id = await connection.fetchval(
                     """
-                    INSERT INTO datasets (
-                        user_id, dataset_name, file_path, file_type,
-                        file_size, row_count, status, created_at
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                    RETURNING dataset_id
+                    INSERT INTO datasets (user_id, dataset_name, file_path, file_type,
+                                         file_size, row_count, status, created_at)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING dataset_id
                     """,
-                    user_id, project_name, file_path, file_type, file_size, len(df), "processed", datetime.now()
+                    user_id, project_name, file_path, file_type,
+                    file_size, len(df), "processed", datetime.now()
                 )
 
-                column_data = [(dataset_id, col, str(df[col].dtype), idx) for idx, col in enumerate(df.columns)]
+                column_data = [
+                    (dataset_id, col, str(df[col].dtype), idx)
+                    for idx, col in enumerate(df.columns)
+                ]
                 await connection.executemany(
                     """
                     INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index)
-                    VALUES ($1, $2, $3, $4)
+                    VALUES ($1,$2,$3,$4)
                     """,
                     column_data
                 )
@@ -332,12 +343,11 @@ async def process_upload(
 
                 dashboard_id = await connection.fetchval(
                     """
-                    INSERT INTO dashboards
-                    (user_id, dataset_id, title, dashboard_type, layout_config, created_at)
-                    VALUES ($1, $2, $3, $4, $5, $6)
-                    RETURNING dashboard_id
+                    INSERT INTO dashboards (user_id, dataset_id, title, dashboard_type, layout_config, created_at)
+                    VALUES ($1,$2,$3,$4,$5,$6) RETURNING dashboard_id
                     """,
-                    user_id, dataset_id, project_name, project_type, json.dumps(dashboard, default=str), datetime.now()
+                    user_id, dataset_id, project_name, project_type,
+                    json.dumps(dashboard, default=str), datetime.now()
                 )
 
         return {"dashboard_id": dashboard_id, "dashboard": dashboard}
@@ -367,25 +377,17 @@ async def analyze_dataset(id: int):
             row = await connection.fetchrow(
                 "SELECT file_path FROM datasets WHERE dataset_id = $1", id
             )
-
             if not row:
                 row = await connection.fetchrow(
                     """
-                    SELECT d.file_path
-                    FROM dashboards db
+                    SELECT d.file_path FROM dashboards db
                     JOIN datasets d ON db.dataset_id = d.dataset_id
                     WHERE db.dashboard_id = $1
-                    """,
-                    id
+                    """, id
                 )
 
         if not row or not row["file_path"]:
-            return {
-                "summary_card": {
-                    "title": "Dataset Analysis",
-                    "content": "No data source found to analyze."
-                }
-            }
+            return {"summary_card": {"title": "Dataset Analysis", "content": "No data source found."}}
 
         file_path = row["file_path"]
 
@@ -407,57 +409,36 @@ async def analyze_dataset(id: int):
         )
 
         if numeric_cols:
-            understanding_md += "\n**Key Aggregations Discovered:**\n\n"
-            understanding_md += "| Metric Column | Calculated Total Vector Sum |\n|---|---|\n"
+            understanding_md += "\n**Key Aggregations Discovered:**\n\n| Metric Column | Total |\n|---|---|\n"
             for col in numeric_cols[:3]:
-                col_sum = df[col].sum()
-                understanding_md += f"| {col} | {col_sum:,.2f} |\n"
+                understanding_md += f"| {col} | {df[col].sum():,.2f} |\n"
 
-        trends_md      = "\n---\n\n### 📈 Predictive Trends & Layout Recommendations\n\n"
-        skewed_features = []
+        trends_md = "\n---\n\n### 📈 Predictive Trends & Recommendations\n\n"
+        skewed = [col for col in numeric_cols if abs(df[col].skew()) > 1]
 
-        if numeric_cols:
-            for col in numeric_cols:
-                try:
-                    if abs(df[col].skew()) > 1:
-                        skewed_features.append(col)
-                except Exception:
-                    pass
-
-        if skewed_features:
+        if skewed:
             trends_md += "**Distribution Trends Flagged:**\n"
-            for col in skewed_features[:2]:
-                trends_md += f"* ⚠️ `{col}` shows high statistical skewness. The system predicts potential reporting bias unless normalized.\n"
+            for col in skewed[:2]:
+                trends_md += f"* ⚠️ `{col}` shows high skewness — potential reporting bias.\n"
         else:
-            trends_md += "* ✅ **Data Stability:** Values are evenly distributed with steady, predictable trend lines.\n"
+            trends_md += "* ✅ **Data Stability:** Values are evenly distributed.\n"
 
         recommended_charts = ChartRecommender.recommend(df)
         if recommended_charts:
             trends_md += "\n**Predicted Optimal Visualization Layout:**\n"
             for chart in recommended_charts[:3]:
-                chart_name = chart["type"].replace("_", " ").title()
-                trends_md += f"* 💡 **{chart_name}** is highly predicted to reveal hidden correlations between your metrics.\n"
+                trends_md += f"* 💡 **{chart['type'].replace('_', ' ').title()}**\n"
 
-        return {
-            "summary_card": {
-                "title":   "Dataset Intelligence Hub",
-                "content": understanding_md + trends_md,
-            }
-        }
+        return {"summary_card": {"title": "Dataset Intelligence Hub", "content": understanding_md + trends_md}}
 
     except Exception as e:
         print("ANALYZE ERROR:", str(e))
         traceback.print_exc()
-        return {
-            "summary_card": {
-                "title":   "Analysis Error",
-                "content": "An internal exception occurred while attempting to parse this matrix layer."
-            }
-        }
+        return {"summary_card": {"title": "Analysis Error", "content": "An internal error occurred."}}
 
 
 # ---------------------------------------------------------------------------
-# Dashboard CRUD & Application Routes
+# Dashboard CRUD & Routes
 # ---------------------------------------------------------------------------
 
 @app.get("/")
@@ -466,29 +447,17 @@ def root():
 
 
 @app.post("/upload-strategic")
-async def upload_strategic(
-    file: UploadFile = File(...),
-    project_name: str = Form(...),
-    user_id: int = Form(...),
-):
+async def upload_strategic(file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)):
     return await process_upload(file, project_name, "strategic", user_id)
 
 
 @app.post("/upload-operational")
-async def upload_operational(
-    file: UploadFile = File(...),
-    project_name: str = Form(...),
-    user_id: int = Form(...),
-):
+async def upload_operational(file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)):
     return await process_upload(file, project_name, "operational", user_id)
 
 
 @app.post("/upload-analytical")
-async def upload_analytical(
-    file: UploadFile = File(...),
-    project_name: str = Form(...),
-    user_id: int = Form(...),
-):
+async def upload_analytical(file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)):
     return await process_upload(file, project_name, "analytical", user_id)
 
 
@@ -501,19 +470,15 @@ async def get_dashboards(user_id: int = Query(...)):
             rows = await connection.fetch(
                 """
                 SELECT dashboard_id, title, dashboard_type, created_at, layout_config, user_id
-                FROM dashboards
-                WHERE deleted_at IS NULL AND user_id = $1
+                FROM dashboards WHERE deleted_at IS NULL AND user_id = $1
                 ORDER BY created_at DESC
-                """,
-                user_id
+                """, user_id
             )
-
         dashboards = []
         for row in rows:
             layout = row["layout_config"]
             if isinstance(layout, str):
                 layout = json.loads(layout)
-
             dashboards.append({
                 "dashboard_id":   row["dashboard_id"],
                 "title":          row["title"],
@@ -534,35 +499,24 @@ async def get_all_dashboards():
     try:
         async with db_pool.acquire() as connection:
             rows = await connection.fetch("""
-                SELECT
-                    d.dashboard_id, d.title, d.created_at, d.last_accessed,
-                    u.user_id, u.username, u.email,
-                    ds.dataset_name, ds.file_size, ds.row_count,
-                    w.name AS workspace_name
+                SELECT d.dashboard_id, d.title, d.created_at, d.last_accessed,
+                       u.user_id, u.username, u.email,
+                       ds.dataset_name, ds.file_size, ds.row_count,
+                       w.name AS workspace_name
                 FROM dashboards d
                 JOIN users u ON d.user_id = u.user_id
                 LEFT JOIN datasets ds ON d.dataset_id = ds.dataset_id
                 LEFT JOIN workspaces w ON d.workspace_id = w.workspace_id
-                WHERE d.deleted_at IS NULL
-                ORDER BY d.created_at DESC
+                WHERE d.deleted_at IS NULL ORDER BY d.created_at DESC
             """)
-
         return [
             {
                 "dashboard_id": row["dashboard_id"],
                 "title":        row["title"],
                 "created_at":   row["created_at"].isoformat() if row["created_at"] else None,
                 "last_accessed": row["last_accessed"].isoformat() if row["last_accessed"] else None,
-                "user": {
-                    "user_id":  row["user_id"],
-                    "username": row["username"],
-                    "email":    row["email"],
-                },
-                "dataset": {
-                    "name":      row["dataset_name"],
-                    "file_size": row["file_size"],
-                    "row_count": row["row_count"],
-                },
+                "user":    {"user_id": row["user_id"], "username": row["username"], "email": row["email"]},
+                "dataset": {"name": row["dataset_name"], "file_size": row["file_size"], "row_count": row["row_count"]},
                 "workspace": row["workspace_name"],
             }
             for row in rows
@@ -571,7 +525,7 @@ async def get_all_dashboards():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/dashboards/{dashboard_id}")
+@app.get("/dashboards/{dashboard_id}", response_class=ORJSONResponse)
 async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database instance missing.")
@@ -579,15 +533,12 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
         async with db_pool.acquire() as connection:
             if user_id is not None:
                 row = await connection.fetchrow(
-                    """
-                    SELECT title, dashboard_type, layout_config FROM dashboards
-                    WHERE dashboard_id = $1 AND user_id = $2
-                    """,
+                    "SELECT title, dashboard_type, layout_config FROM dashboards WHERE dashboard_id=$1 AND user_id=$2",
                     dashboard_id, user_id
                 )
             else:
                 row = await connection.fetchrow(
-                    "SELECT title, dashboard_type, layout_config FROM dashboards WHERE dashboard_id = $1",
+                    "SELECT title, dashboard_type, layout_config FROM dashboards WHERE dashboard_id=$1",
                     dashboard_id
                 )
 
@@ -597,12 +548,19 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
         layout = row["layout_config"]
         if isinstance(layout, str):
             layout = json.loads(layout)
+        layout_dict = layout if isinstance(layout, dict) else {}
+
+        if "charts" in layout_dict:
+            layout_dict["charts"] = sanitize_charts_list(layout_dict["charts"])
 
         return {
             "dashboard_id":   dashboard_id,
             "dashboard_type": row["dashboard_type"],
             "title":          row["title"],
-            "dashboard":      layout,
+            "layout_config":  layout_dict,
+            "user_id":        user_id,
+            # Elevate data to root so frontend can read it without digging into layout_config
+            "data":           layout_dict.get("data", []),
         }
     except HTTPException:
         raise
@@ -615,50 +573,43 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
 async def update_dashboard(dashboard_id: int, payload: dict):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database connection pool missing.")
-
     try:
         dashboard = payload.get("dashboard")
         title     = payload.get("title")
-
         if not dashboard:
-            raise HTTPException(status_code=400, detail="Dashboard object data payload required")
+            raise HTTPException(status_code=400, detail="Dashboard object required")
 
         charts_list = dashboard.get("selected_charts") or dashboard.get("charts") or []
+        charts_list = sanitize_charts_list(charts_list)
         layout_grid = dashboard.get("layout") or dashboard.get("grid_config") or dashboard.get("layouts") or None
 
-        updated_layout_config           = dict(dashboard)
-        updated_layout_config["charts"] = charts_list
-
+        updated = dict(dashboard)
+        updated["charts"] = charts_list
         if layout_grid is not None:
-            updated_layout_config["layout"] = layout_grid
+            updated["layout"] = layout_grid
 
         async with db_pool.acquire() as connection:
             row = await connection.fetchrow(
                 """
-                UPDATE dashboards
-                SET title = $1,
-                    layout_config = $2
-                WHERE dashboard_id = $3
-                RETURNING dashboard_id, title, layout_config
+                UPDATE dashboards SET title=$1, layout_config=$2
+                WHERE dashboard_id=$3 RETURNING dashboard_id, title, layout_config
                 """,
-                title, json.dumps(updated_layout_config, default=str), dashboard_id
+                title, json.dumps(updated, default=str), dashboard_id
             )
 
         if not row:
-            raise HTTPException(status_code=404, detail="Dashboard target record matching ID not found")
+            raise HTTPException(status_code=404, detail="Dashboard not found")
 
-        saved_layout = row["layout_config"]
-        if isinstance(saved_layout, str):
-            saved_layout = json.loads(saved_layout)
-
-        return {"message": "Saved successfully", "dashboard": saved_layout}
+        saved = row["layout_config"]
+        if isinstance(saved, str):
+            saved = json.loads(saved)
+        return {"message": "Saved successfully", "dashboard": saved}
 
     except HTTPException:
         raise
     except Exception as e:
-        print("DATABASE UPDATE EXCEPTION PIPELINE ERROR:", str(e))
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Database update failed cleanly: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Update failed: {str(e)}")
 
 
 @app.delete("/dashboards/{dashboard_id}")
@@ -668,36 +619,21 @@ async def delete_dashboard(dashboard_id: int, user_id: int):
     try:
         async with db_pool.acquire() as connection:
             row = await connection.fetchrow(
-                """
-                SELECT dashboard_id, deleted_at
-                FROM dashboards
-                WHERE dashboard_id = $1 AND user_id = $2
-                """,
+                "SELECT dashboard_id, deleted_at FROM dashboards WHERE dashboard_id=$1 AND user_id=$2",
                 dashboard_id, user_id
             )
             if not row:
                 raise HTTPException(status_code=404, detail="Dashboard not found")
-
             if row["deleted_at"] is not None:
                 raise HTTPException(status_code=400, detail="Dashboard already in trash")
-
             await connection.execute(
-                """
-                UPDATE dashboards
-                SET deleted_at = NOW()
-                WHERE dashboard_id = $1 AND user_id = $2
-                """,
+                "UPDATE dashboards SET deleted_at=NOW() WHERE dashboard_id=$1 AND user_id=$2",
                 dashboard_id, user_id
             )
-
-        return {
-            "message":      "Dashboard moved to trash successfully",
-            "dashboard_id": dashboard_id,
-        }
+        return {"message": "Dashboard moved to trash successfully", "dashboard_id": dashboard_id}
     except HTTPException:
         raise
     except Exception as e:
-        print("DELETE ERROR:", str(e))
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -709,10 +645,7 @@ async def restore_dashboard(dashboard_id: int, user_id: int):
     try:
         async with db_pool.acquire() as connection:
             await connection.execute(
-                """
-                UPDATE dashboards SET deleted_at = NULL
-                WHERE dashboard_id = $1 AND user_id = $2
-                """,
+                "UPDATE dashboards SET deleted_at=NULL WHERE dashboard_id=$1 AND user_id=$2",
                 dashboard_id, user_id
             )
         return {"message": "Restored"}
@@ -728,19 +661,13 @@ async def get_trash(user_id: int = Query(...)):
         async with db_pool.acquire() as connection:
             rows = await connection.fetch(
                 """
-                SELECT dashboard_id, title, deleted_at
-                FROM dashboards
-                WHERE deleted_at IS NOT NULL AND user_id = $1
-                ORDER BY deleted_at DESC
-                """,
-                user_id
+                SELECT dashboard_id, title, deleted_at FROM dashboards
+                WHERE deleted_at IS NOT NULL AND user_id=$1 ORDER BY deleted_at DESC
+                """, user_id
             )
         return [
-            {
-                "id":        row["dashboard_id"],
-                "name":      row["title"],
-                "deletedAt": row["deleted_at"].isoformat() if row["deleted_at"] else None,
-            }
+            {"id": row["dashboard_id"], "name": row["title"],
+             "deletedAt": row["deleted_at"].isoformat() if row["deleted_at"] else None}
             for row in rows
         ]
     except Exception as e:
@@ -755,29 +682,23 @@ async def admin_delete_dashboard(dashboard_id: int):
         async with db_pool.acquire() as connection:
             row = await connection.fetchrow(
                 """
-                SELECT d.dataset_id, ds.file_path
-                FROM dashboards d
+                SELECT d.dataset_id, ds.file_path FROM dashboards d
                 LEFT JOIN datasets ds ON d.dataset_id = ds.dataset_id
-                WHERE d.dashboard_id = $1
-                """,
-                dashboard_id
+                WHERE d.dashboard_id=$1
+                """, dashboard_id
             )
             if not row:
                 raise HTTPException(status_code=404, detail="Dashboard not found")
-
             dataset_id, file_path = row["dataset_id"], row["file_path"]
-
             if file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
                 except Exception as e:
                     print(f"File delete failed: {e}")
-
             async with connection.transaction():
                 if dataset_id:
-                    await connection.execute("DELETE FROM datasets WHERE dataset_id = $1", dataset_id)
-                await connection.execute("DELETE FROM dashboards WHERE dashboard_id = $1", dashboard_id)
-
+                    await connection.execute("DELETE FROM datasets WHERE dataset_id=$1", dataset_id)
+                await connection.execute("DELETE FROM dashboards WHERE dashboard_id=$1", dashboard_id)
         return {"message": "Dashboard and all related data permanently deleted"}
     except HTTPException:
         raise
@@ -792,9 +713,8 @@ async def delete_workspace(workspace_id: int):
     try:
         async with db_pool.acquire() as connection:
             async with connection.transaction():
-                await connection.execute("DELETE FROM dashboards WHERE workspace_id = $1", workspace_id)
-                status = await connection.execute("DELETE FROM workspaces WHERE workspace_id = $1", workspace_id)
-
+                await connection.execute("DELETE FROM dashboards WHERE workspace_id=$1", workspace_id)
+                status = await connection.execute("DELETE FROM workspaces WHERE workspace_id=$1", workspace_id)
         if status == "DELETE 0":
             raise HTTPException(status_code=404, detail="Workspace not found")
         return {"message": "Workspace deleted"}
@@ -812,37 +732,31 @@ async def permanently_delete(dashboard_id: int, user_id: int):
         async with db_pool.acquire() as connection:
             row = await connection.fetchrow(
                 """
-                SELECT db.dataset_id, d.file_path
-                FROM dashboards db
+                SELECT db.dataset_id, d.file_path FROM dashboards db
                 JOIN datasets d ON db.dataset_id = d.dataset_id
-                WHERE db.dashboard_id = $1
-                """,
-                dashboard_id
+                WHERE db.dashboard_id=$1
+                """, dashboard_id
             )
             if not row:
                 raise HTTPException(status_code=404, detail="Dashboard not found")
-
             dataset_id, file_path = row["dataset_id"], row["file_path"]
             if file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
                 except Exception as e:
                     print(f"Failed to delete file: {e}")
-
             async with connection.transaction():
-                await connection.execute("DELETE FROM datasets WHERE dataset_id = $1", dataset_id)
+                await connection.execute("DELETE FROM datasets WHERE dataset_id=$1", dataset_id)
                 await connection.execute(
-                    "DELETE FROM dashboards WHERE dashboard_id = $1 AND user_id = $2",
+                    "DELETE FROM dashboards WHERE dashboard_id=$1 AND user_id=$2",
                     dashboard_id, user_id
                 )
-
         return {"message": "Project and file deleted permanently"}
     except HTTPException:
         raise
     except Exception as e:
-        print("DELETE ERROR:", str(e))
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail="Error deleting project components permanently.")
+        raise HTTPException(status_code=500, detail="Error deleting project permanently.")
 
 
 # ---------------------------------------------------------------------------
@@ -853,20 +767,17 @@ async def permanently_delete(dashboard_id: int, user_id: int):
 async def ingest_dataset_json(payload: dict):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database connection layer not initialized.")
-
     try:
         title          = payload.get("title")
         dashboard_type = payload.get("dashboard_type", "analytical")
         records        = payload.get("data", [])
-        columns        = payload.get("columns_available", [])
         metadata       = payload.get("metadata", {})
         user_id        = payload.get("user_id", 1)
 
         if not records:
-            raise HTTPException(status_code=400, detail="No data records provided in payload.")
+            raise HTTPException(status_code=400, detail="No data records provided.")
 
         df = pd.DataFrame(records)
-
         schema    = await anyio.to_thread.run_sync(Parser.analyze_dataframe, df)
         profile   = await anyio.to_thread.run_sync(DataProfiler.profile, df, schema)
         auto      = ChartRecommender.recommend(df)
@@ -880,57 +791,41 @@ async def ingest_dataset_json(payload: dict):
             async with connection.transaction():
                 dataset_id = await connection.fetchval(
                     """
-                    INSERT INTO datasets (
-                        user_id, dataset_name, file_path, file_type,
-                        file_size, row_count, status, created_at
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                    RETURNING dataset_id
+                    INSERT INTO datasets (user_id, dataset_name, file_path, file_type,
+                                         file_size, row_count, status, created_at)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING dataset_id
                     """,
-                    user_id, title, f"batch://{metadata.get('source_file')}", "xlsx", 0, len(df), "processed", datetime.now()
+                    user_id, title, f"batch://{metadata.get('source_file')}",
+                    "xlsx", 0, len(df), "processed", datetime.now()
                 )
-
                 column_data = [(dataset_id, col, str(df[col].dtype), idx) for idx, col in enumerate(df.columns)]
                 await connection.executemany(
-                    """
-                    INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index)
-                    VALUES ($1, $2, $3, $4)
-                    """,
+                    "INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index) VALUES ($1,$2,$3,$4)",
                     column_data
                 )
-
                 dashboard_id = await connection.fetchval(
                     """
                     INSERT INTO dashboards (user_id, dataset_id, title, dashboard_type, layout_config, created_at)
-                    VALUES ($1, $2, $3, $4, $5, $6)
-                    RETURNING dashboard_id
+                    VALUES ($1,$2,$3,$4,$5,$6) RETURNING dashboard_id
                     """,
-                    user_id, dataset_id, title, dashboard_type, json.dumps(dashboard, default=str), datetime.now()
+                    user_id, dataset_id, title, dashboard_type,
+                    json.dumps(dashboard, default=str), datetime.now()
                 )
-
-        return {"status": "success", "dashboard_id": dashboard_id, "message": f"Successfully ingested '{title}'"}
+        return {"status": "success", "dashboard_id": dashboard_id, "message": f"Ingested '{title}'"}
 
     except Exception as e:
-        print("BATCH IMPORT EXCEPTION:", str(e))
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
 
 # ---------------------------------------------------------------------------
-# Learning Layer — receives knowledge profiles from batch_importer.py
+# Learning Layer
 # ---------------------------------------------------------------------------
 
 @app.post("/api/learn")
 async def learn_from_dataset(payload: dict):
-    """
-    Receives a learning profile from batch_importer.py and persists it
-    to both the dataset_knowledge DB table and knowledge_store.json.
-    The /ai-query endpoint loads knowledge_store.json on every request
-    so the AI immediately understands any newly ingested dataset.
-    """
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database not initialized.")
-
     try:
         source      = payload.get("source", "unknown")
         row_count   = payload.get("row_count", 0)
@@ -939,22 +834,14 @@ async def learn_from_dataset(payload: dict):
         source_file = payload.get("source_file", "")
         sheet_name  = payload.get("sheet_name", "")
 
-        # 1. Upsert into dataset_knowledge table
         async with db_pool.acquire() as connection:
             existing_id = await connection.fetchval(
-                "SELECT knowledge_id FROM dataset_knowledge WHERE source_label = $1",
-                source
+                "SELECT knowledge_id FROM dataset_knowledge WHERE source_label=$1", source
             )
-
             knowledge_json = json.dumps(payload, default=str)
-
             if existing_id:
                 await connection.execute(
-                    """
-                    UPDATE dataset_knowledge
-                    SET knowledge_blob = $1, updated_at = $2
-                    WHERE knowledge_id = $3
-                    """,
+                    "UPDATE dataset_knowledge SET knowledge_blob=$1, updated_at=$2 WHERE knowledge_id=$3",
                     knowledge_json, datetime.now(), existing_id
                 )
                 knowledge_id = existing_id
@@ -962,16 +849,14 @@ async def learn_from_dataset(payload: dict):
                 knowledge_id = await connection.fetchval(
                     """
                     INSERT INTO dataset_knowledge
-                        (source_label, source_file, sheet_name, row_count,
-                         column_count, knowledge_blob, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                    RETURNING knowledge_id
+                        (source_label, source_file, sheet_name, row_count, column_count,
+                         knowledge_blob, created_at, updated_at)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING knowledge_id
                     """,
                     source, source_file, sheet_name, row_count,
                     col_count, knowledge_json, datetime.now(), datetime.now()
                 )
 
-        # 2. Merge into knowledge_store.json (what /ai-query reads)
         if os.path.exists(KNOWLEDGE_STORE_PATH):
             with open(KNOWLEDGE_STORE_PATH, "r", encoding="utf-8") as f:
                 store = json.load(f)
@@ -993,33 +878,23 @@ async def learn_from_dataset(payload: dict):
             json.dump(store, f, indent=2, default=str)
 
         return {
-            "status":               "learned",
-            "knowledge_id":         knowledge_id,
-            "source":               source,
-            "rows_learned":         row_count,
-            "columns":              col_count,
-            "total_datasets_known": store["total_datasets"],
+            "status": "learned", "knowledge_id": knowledge_id,
+            "source": source, "rows_learned": row_count,
+            "columns": col_count, "total_datasets_known": store["total_datasets"],
         }
-
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Learning failed: {str(e)}")
 
 
 # ---------------------------------------------------------------------------
-# AI Query Assistant — context-aware via learned knowledge store
+# AI Query Assistant
 # ---------------------------------------------------------------------------
 
 @app.post("/ai-query")
 def ai_query(payload: dict):
-    """
-    Loads the learned knowledge store and injects it as a system-level
-    context block so the AI can answer questions grounded in real data.
-    """
     knowledge     = load_knowledge_context()
     context_block = build_ai_context_block(knowledge)
-
     if context_block:
         payload["system_context"] = context_block
-
     return process_ai_query(payload)

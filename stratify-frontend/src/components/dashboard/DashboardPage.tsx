@@ -418,7 +418,7 @@ export default function DashboardPage() {
 
   // ─── Fetch ─────────────────────────────────────────────────────────────────
 
-  const loadDashboard = useCallback(() => {
+const loadDashboard = useCallback(() => {
     if (!id) return;
     setFetchState("loading");
     fetch(`http://127.0.0.1:8000/dashboards/${id}`)
@@ -427,11 +427,14 @@ export default function DashboardPage() {
         return res.json();
       })
       .then((data) => {
+        // Safe check to prioritize the root level "data" property sent by main.py
+        const resolvedData = data.data ?? data.dashboard?.data ?? [];
+
         setDashboard({
           charts:
-            data.dashboard?.selected_charts ?? data.dashboard?.charts ?? [],
-          data: data.dashboard?.data ?? [],
-          dashboard_type: data.dashboard?.dashboard_type,
+            data.dashboard?.selected_charts ?? data.dashboard?.charts ?? data.layout_config?.charts ?? [],
+          data: resolvedData, // ✨ FIX: Pulling from root payload level now
+          dashboard_type: data.dashboard?.dashboard_type ?? data.dashboard_type,
           dataset_id: data.dataset_id,
           dashboard_id: id,
         });
@@ -440,7 +443,10 @@ export default function DashboardPage() {
         setFetchState("idle");
         setIsDirty(false);
       })
-      .catch(() => setFetchState("error"));
+      .catch((err) => {
+        console.error("Dashboard Fetch Error:", err);
+        setFetchState("error");
+      });
   }, [id]);
 
   useEffect(() => {

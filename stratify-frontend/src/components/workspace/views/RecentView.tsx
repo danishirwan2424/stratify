@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import DashboardRenderer from "../../dashboard/DashboardRenderer";
-import { MoreVertical, Trash2, Pencil, Share2 } from "lucide-react";
+import { MoreVertical, Trash2, Pencil, Share2, RefreshCw, WifiOff } from "lucide-react";
 import Swal from "sweetalert2";
 
 type Dashboard = {
@@ -11,29 +11,23 @@ type Dashboard = {
   user_id: number;
 };
 
+type FetchState = "idle" | "loading" | "success" | "error";
+
 // =========================
 // HELPER: safely parse user from localStorage
-// Returns null if missing, malformed, or missing user_id
 // =========================
 function getCurrentUser(): { user_id: number } | null {
   try {
     const raw = localStorage.getItem("user");
     if (!raw) return null;
-
     const parsed = JSON.parse(raw);
-
-    // Must have a valid numeric user_id
     if (!parsed?.user_id || typeof parsed.user_id !== "number") return null;
-
     return parsed;
   } catch {
     return null;
   }
 }
 
-// =========================
-// PROJECT CARD
-// =========================
 // =========================
 // PROJECT CARD
 // =========================
@@ -55,28 +49,21 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
         </p>
       </div>
 
-      {/* Mini Preview Container Box */}
+      {/* Mini Preview */}
       <div className="mt-3 h-40 bg-[#f8f8fc] rounded-xl border border-gray-100 overflow-hidden relative w-full select-none pointer-events-none">
         {charts.length > 0 ? (
-          <div 
+          <div
             className="absolute origin-top-left"
             style={{
-              width: "250%", 
+              width: "250%",
               height: "250%",
               transform: "scale(0.40)",
-              // CRUCIAL: Absolute interface blocking overrides
               pointerEvents: "none",
               userSelect: "none",
               WebkitUserSelect: "none",
             }}
-            // CRUCIAL: Blocks any remaining native event captures out of the grid engine
             onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
           >
-            {/* 
-              We omit 'onRemove' and 'onLayoutChange' here! 
-              Without these callbacks, DashboardRenderer will naturally lock down 
-              and won't fire mutations or expose interaction handles.
-            */}
             <DashboardRenderer charts={charts} data={data} />
           </div>
         ) : (
@@ -86,7 +73,7 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
         )}
       </div>
 
-      {/* Context Action Triggers */}
+      {/* Context Menu Trigger */}
       <button
         onClick={(e) => { e.stopPropagation(); setOpenMenu(!openMenu); }}
         className="absolute top-2 right-2 p-2 rounded opacity-0 group-hover:opacity-100 hover:bg-gray-100 transition-opacity"
@@ -129,9 +116,10 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
 export default function RecentView() {
   const [projects, setProjects] = useState<Dashboard[]>([]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [fetchState, setFetchState] = useState<FetchState>("idle");
+  const [errorMessage, setErrorMessage] = useState<string>("");
 
-  // ✅ Read user ONCE on mount into state.
-  // Avoids stale closure bugs if localStorage changes mid-session.
+  // Read user once on mount
   useEffect(() => {
     const user = getCurrentUser();
     if (!user) {
@@ -141,41 +129,73 @@ export default function RecentView() {
     setCurrentUserId(user.user_id);
   }, []);
 
-  // ✅ Fetch only after currentUserId is confirmed
+  // Fetch dashboards — wrapped in useCallback so retry button can call it too
+  const fetchProjects = useCallback(async (userId: number) => {
+    setFetchState("loading");
+    setErrorMessage("");
+
+    try {
+      const res = await fetch(`http://127.0.0.1:8000/dashboards?user_id=${userId}`);
+
+      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+
+      const data: Dashboard[] = await res.json();
+
+      // Client-side safety filter: never render another user's projects
+      const ownProjects = data.filter((p) => p.user_id === userId);
+      if (ownProjects.length !== data.length) {
+        console.warn(
+          `⚠️ Filtered out ${data.length - ownProjects.length} project(s) belonging to other users.`
+        );
+      }
+
+      setProjects(ownProjects);
+      setFetchState("success");
+    } catch (err: any) {
+      console.error("❌ Fetch error:", err);
+
+      const isConnectionRefused =
+        err?.message?.includes("Failed to fetch") ||
+        err?.message?.includes("ERR_CONNECTION_REFUSED");
+
+      setErrorMessage(
+        isConnectionRefused
+          ? "Cannot reach the backend server. Make sure it's running on port 8000."
+          : err?.message || "Unknown error"
+      );
+      setFetchState("error");
+    }
+  }, []);
+
+  // Trigger fetch when userId is ready
   useEffect(() => {
     if (!currentUserId) return;
-
-    fetch(`http://127.0.0.1:8000/dashboards?user_id=${currentUserId}`)
-      .then(res => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data: Dashboard[]) => {
-        // ✅ CLIENT-SIDE SAFETY FILTER:
-        // Even if the API misbehaves, never render another user's projects.
-        const ownProjects = data.filter(p => p.user_id === currentUserId);
-
-        if (ownProjects.length !== data.length) {
-          console.warn(
-            `⚠️ Filtered out ${data.length - ownProjects.length} project(s) belonging to other users.`
-          );
-        }
-
-        setProjects(ownProjects);
-      })
-      .catch(err => console.error("❌ Fetch error:", err));
-  }, [currentUserId]);
+    fetchProjects(currentUserId);
+  }, [currentUserId, fetchProjects]);
 
   // =========================
   // RENAME (UI only)
   // =========================
-  const handleRename = (id: number) => {
-    const newName = prompt("Enter new project name:");
-    if (!newName) return;
-    setProjects(prev =>
-      prev.map(p => p.dashboard_id === id ? { ...p, title: newName } : p)
-    );
-  };
+const handleRename = async (id: number) => {
+  const newName = prompt("Enter new project name:");
+  if (!newName) return;
+
+  // 1. Update UI Instantly (Optimistic UI Update)
+  setProjects((prev) =>
+    prev.map((p) => (p.dashboard_id === id ? { ...p, title: newName } : p))
+  );
+
+  // 2. ⚠️ Make sure to persist this to your database!
+  try {
+    await fetch(`http://127.0.0.1:8000/dashboards/${id}?user_id=${currentUserId}`, {
+      method: "PATCH", // or PUT depending on your FastAPI setup
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: newName }),
+    });
+  } catch (err) {
+    console.error("Failed to save renamed title to backend", err);
+  }
+};
 
   // =========================
   // DELETE
@@ -202,7 +222,7 @@ export default function RecentView() {
 
       if (!res.ok) throw new Error("Delete failed");
 
-      setProjects(prev => prev.filter(p => p.dashboard_id !== id));
+      setProjects((prev) => prev.filter((p) => p.dashboard_id !== id));
 
       Swal.fire({ title: "Deleted!", icon: "success", timer: 1500, showConfirmButton: false });
     } catch (err) {
@@ -221,10 +241,39 @@ export default function RecentView() {
   };
 
   // =========================
-  // UI
+  // RENDER STATES
   // =========================
   if (!currentUserId) {
     return <p className="text-gray-500">Please log in to view your projects.</p>;
+  }
+
+  if (fetchState === "loading") {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 gap-3 text-gray-400">
+        <RefreshCw size={28} className="animate-spin" />
+        <p className="text-sm">Loading your projects...</p>
+      </div>
+    );
+  }
+
+  if (fetchState === "error") {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 gap-4 text-gray-500">
+        <WifiOff size={36} className="text-red-400" />
+        <p className="font-semibold text-red-500">Could not connect to the server</p>
+        <p className="text-sm text-center max-w-xs">{errorMessage}</p>
+        <div className="bg-gray-100 rounded-md px-4 py-2 text-xs text-gray-600 font-mono text-center">
+          Run in your backend folder:<br />
+          <span className="text-blue-600">uvicorn main:app --port 8000</span>
+        </div>
+        <button
+          onClick={() => fetchProjects(currentUserId)}
+          className="mt-2 flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition"
+        >
+          <RefreshCw size={14} /> Retry
+        </button>
+      </div>
+    );
   }
 
   return (

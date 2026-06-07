@@ -1,111 +1,127 @@
-import { Pie } from "react-chartjs-2";
-import { 
-  Chart as ChartJS, 
-  ArcElement, 
-  Tooltip, 
-  Legend 
+import { Pie, Doughnut } from "react-chartjs-2";
+import {
+  Chart as ChartJS,
+  ArcElement,
+  Tooltip,
+  Legend,
 } from "chart.js";
-import type { ChartProps } from "./ChartShared";
+import type { ChartProps } from "../types/dashboard.types";
 import { COLORS, EmptyState } from "./ChartShared";
 
-// 💡 Required: Register Tooltip so Chart.js can render the hover box
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-export default function PieRenderer({ chart, data: fallbackPropsData }: ChartProps) {
-  const finalConfig = chart?.chart ? chart.chart : chart;
+export default function PieRenderer({ chart, data: fallbackData }: ChartProps) {
+  // ── FIX 1: Removed the `chart?.chart ? chart.chart : chart` double-wrap.
+  // That pattern caused key mismatches when the backend returns a flat chart
+  // object (which it always does). Just use chart directly.
+  const catKey = chart?.x ?? "x";
+  const valKey = chart?.y ?? "y";
 
-  const catKey = finalConfig?.x ?? "x";
-  const valKey = finalConfig?.y ?? "y";
+  // ── FIX 2: Resolve data from the right source.
+  // Priority: chart.data (pre-aggregated by backend) → chart.aggregated_data → fallback prop data
+  const rawData =
+    (chart?.data && Array.isArray(chart.data) && chart.data.length > 0
+      ? chart.data
+      : null) ??
+    (chart?.aggregated_data && Array.isArray(chart.aggregated_data) && chart.aggregated_data.length > 0
+      ? chart.aggregated_data
+      : null) ??
+    fallbackData;
 
-  const pieData = 
-    finalConfig?.aggregated_data ?? 
-    finalConfig?.data ?? 
-    fallbackPropsData;
-
-  if (!pieData || !Array.isArray(pieData) || pieData.length === 0) {
-    return <EmptyState message="Pie chart data target payload missing or empty." />;
+  if (!rawData || !Array.isArray(rawData) || rawData.length === 0) {
+    return <EmptyState message="No data available for this chart." />;
   }
 
-  if (finalConfig.type !== "pie_chart") {
-    return <EmptyState message={`PieRenderer: unknown type "${finalConfig?.type}"`} />;
+  // ── FIX 3: Type guard now covers both pie AND donut.
+  // Old code returned EmptyState for donut_chart since it only allowed "pie_chart".
+  if (chart.type !== "pie_chart" && chart.type !== "donut_chart") {
+    return <EmptyState message={`PieRenderer: unexpected type "${chart?.type}"`} />;
   }
 
-  // ── DATAFRAME AGGREGATION & ROLLUP SAFETY NET ──────────────────
-  let processedData = [...pieData];
+  // ── Aggregate & cap at top 6 slices ──────────────────────────────────────
+  let processedData = [...rawData];
 
-  if (processedData.length > 6) {
-    processedData.sort((a, b) => (Number(b[valKey]) || 0) - (Number(a[valKey]) || 0));
-
-    const top5 = processedData.slice(0, 5);
-    const otherSum = processedData.slice(5).reduce((sum, item) => sum + (Number(item[valKey]) || 0), 0);
-
-    processedData = [
-      ...top5,
-      {
-        [catKey]: "Other Categories",
-        [valKey]: otherSum
-      }
-    ];
+  // Aggregate duplicate category keys (sum values)
+  const aggregated = new Map<string, number>();
+  for (const item of processedData) {
+    const label = String(item[catKey] ?? "Unknown");
+    const value = Number(item[valKey]) || 0;
+    aggregated.set(label, (aggregated.get(label) ?? 0) + value);
   }
-  // ─────────────────────────────────────────────────────────────────────────
 
-  const labels = processedData.map((item: any) => item[catKey] ?? "");
-  const numericValues = processedData.map((item: any) => item[valKey] ?? 0);
+  let entries = Array.from(aggregated.entries())
+    .map(([label, value]) => ({ label, value }))
+    .filter((e) => e.value > 0)
+    .sort((a, b) => b.value - a.value);
+
+  if (entries.length > 6) {
+    const top5 = entries.slice(0, 5);
+    const otherSum = entries.slice(5).reduce((sum, e) => sum + e.value, 0);
+    entries = [...top5, { label: "Other Categories", value: otherSum }];
+  }
+
+  if (entries.length === 0) {
+    return <EmptyState message="All values are zero or missing." />;
+  }
 
   const chartData = {
-    labels: labels,
+    labels: entries.map((e) => e.label),
     datasets: [
       {
-        data: numericValues,
-        backgroundColor: COLORS.slice(0, processedData.length),
+        data: entries.map((e) => e.value),
+        backgroundColor: COLORS.slice(0, entries.length),
         borderColor: "#ffffff",
-        borderWidth: 1,
+        borderWidth: 2,
       },
     ],
   };
 
-  // ── HOVER CONFIGURATION ──────────────────────────────────────────────────
   const chartOptions = {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: {
-        display: false, // Keeps layout minimal by hiding the bottom color blocks
-      },
-      title: {
-        display: false,
+        display: entries.length <= 6,
+        position: "bottom" as const,
+        labels: {
+          font: { size: 11 },
+          padding: 12,
+          boxWidth: 12,
+          boxHeight: 12,
+        },
       },
       tooltip: {
-        enabled: true, // 🌟 RE-ENABLED: Turns the hover popover box back on
-        backgroundColor: "rgba(17, 24, 39, 0.9)", // Dark slate background for premium look
-        titleFont: {
-          size: 13,
-          weight: "bold" as const,
-        },
-        bodyFont: {
-          size: 12,
-        },
+        enabled: true,
+        backgroundColor: "rgba(17, 24, 39, 0.92)",
+        titleFont: { size: 13, weight: "bold" as const },
+        bodyFont: { size: 12 },
         padding: 10,
         cornerRadius: 6,
-        displayColors: true, // Shows a tiny matching color box next to the label text
+        displayColors: true,
         callbacks: {
-          // Customizes the text format inside the popup box
-          label: function (context: any) {
+          label: (context: any) => {
             const label = context.label || "";
             const value = context.parsed || 0;
-            return ` ${label}: ${value.toLocaleString()}`; // e.g., " Other Categories: 14,250"
+            const total = (context.dataset.data as number[]).reduce((a, b) => a + b, 0);
+            const pct = total > 0 ? ((value / total) * 100).toFixed(1) : "0";
+            return ` ${label}: ${value.toLocaleString()} (${pct}%)`;
           },
         },
       },
     },
-    layout: {
-      padding: 10, // Added a tiny bit of breathability so tooltips don't clip at the edges
-    },
+    layout: { padding: 8 },
   };
+
+  // ── FIX 4: Render Doughnut for donut_chart, Pie for pie_chart
+  const isDonut = chart.type === "donut_chart";
 
   return (
     <div className="w-full h-full min-h-0">
-      <Pie data={chartData} options={chartOptions} />
+      {isDonut ? (
+        <Doughnut data={chartData} options={chartOptions} />
+      ) : (
+        <Pie data={chartData} options={chartOptions} />
+      )}
     </div>
   );
 }

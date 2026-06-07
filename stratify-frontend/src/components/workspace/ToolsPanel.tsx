@@ -22,7 +22,7 @@ type Props = {
 };
 
 const CHART_TOOLS = [
-  { icon: BarChart2,    label: "Bar Chart",     type: "bar_chart" },
+  { icon: BarChart2,    label: "Bar Chart",    type: "bar_chart" },
   { icon: LineChart,    label: "Line Chart",    type: "line_chart" },
   { icon: PieChart,     label: "Pie Chart",     type: "pie_chart" },
   { icon: ScatterChart, label: "Scatter Chart", type: "scatter_chart" },
@@ -87,14 +87,50 @@ function ToolButton({
 }
 
 export default function ToolsPanel({ onAction, data }: Props) {
+  // 🔥 Lightweight console summary - logs total row count and column schemas only
+  console.log("[ToolsPanel Ingested Data Summary]:", {
+    totalRows: data?.length || 0,
+    availableColumns: data && data.length > 0 ? Object.keys(data[0]) : [],
+  });
+
   const handleChartAdd = (chartType: string) => {
-    const chart =
+    let chart =
       chartType === "auto"
         ? autoDetectChart(data).best
         : autoChartConfig(chartType as any, data);
 
-    console.log(`[ToolsPanel] ${chartType}:`, chart);
+    if (chart) {
+      const fallbackKeys = data && data.length > 0 ? Object.keys(data[0]) : [];
+      const defaultX = fallbackKeys[0] || "X Axis";
+      const defaultY = fallbackKeys[1] || fallbackKeys[0] || "Y Axis";
+
+      const safeX = chart.x !== undefined && chart.x !== null ? chart.x : defaultX;
+      const safeY = chart.y !== undefined && chart.y !== null ? chart.y : defaultY;
+
+      let safeTitle = chart.title;
+      if (!safeTitle || safeTitle.includes("undefined")) {
+        const readableType = (chart.type || chartType).replace("_", " ");
+        safeTitle = `${readableType.charAt(0).toUpperCase() + readableType.slice(1)} of ${safeY}`;
+      }
+
+      chart = {
+        ...chart,
+        id: chart.id || `manual-chart-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        x: safeX,
+        y: safeY,
+        title: safeTitle,
+      };
+    }
+
+    console.log(`[ToolsPanel] ${chartType} (Normalized):`, chart);
     onAction({ action: "add_chart", chart });
+  };
+
+  // Extract a dynamic fallback column for the KPI metric card if "value" column doesn't exist
+  const getKPIMetricFallback = (): string => {
+    if (!data || data.length === 0) return "value";
+    const keys = Object.keys(data[0]);
+    return keys.find(k => k.toLowerCase() === "value") || keys[1] || keys[0];
   };
 
   return (
@@ -107,7 +143,7 @@ export default function ToolsPanel({ onAction, data }: Props) {
       </div>
 
       <div className="flex-1 px-2.5 py-3 space-y-4">
-        {/* AI Auto-detect — always on top, full accent */}
+        {/* AI Auto-detect */}
         <div>
           <SectionLabel>Smart</SectionLabel>
           <ToolButton
@@ -139,7 +175,7 @@ export default function ToolsPanel({ onAction, data }: Props) {
           <ToolButton
             icon={Hash}
             label="KPI Card"
-            onClick={() => onAction({ action: "add_kpi", metric: "value" })}
+            onClick={() => onAction({ action: "add_kpi", metric: getKPIMetricFallback() })}
           />
         </div>
       </div>

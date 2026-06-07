@@ -59,16 +59,10 @@ function buildCard(chart: ChartConfig, i: number, zIndex: number): CardState {
   if (chart.grid_config) {
     return {
       id: (chart.id ?? i).toString(),
-      x:
-        chart.grid_config.x ??
-        CANVAS_PADDING + (i % 2) * (CARD_DEFAULT_WIDTH + GAP),
-      y:
-        chart.grid_config.y ??
-        CANVAS_PADDING + Math.floor(i / 2) * (CARD_DEFAULT_HEIGHT + GAP),
-      width:
-        chart.grid_config.w ?? chart.grid_config.width ?? CARD_DEFAULT_WIDTH,
-      height:
-        chart.grid_config.h ?? chart.grid_config.height ?? CARD_DEFAULT_HEIGHT,
+      x: chart.grid_config.x ?? CANVAS_PADDING + (i % 2) * (CARD_DEFAULT_WIDTH + GAP),
+      y: chart.grid_config.y ?? CANVAS_PADDING + Math.floor(i / 2) * (CARD_DEFAULT_HEIGHT + GAP),
+      width: chart.grid_config.w ?? chart.grid_config.width ?? CARD_DEFAULT_WIDTH,
+      height: chart.grid_config.h ?? chart.grid_config.height ?? CARD_DEFAULT_HEIGHT,
       zIndex: chart.grid_config.zIndex ?? zIndex,
     };
   }
@@ -94,25 +88,58 @@ export default function DashboardRenderer({
   isPresentationMode = false,
 }: Props) {
   const activeCharts = useMemo(
-    () => (charts || []).filter((c) => c && c.required !== false),
+    () => (charts || []).filter((c) => c != null),
     [charts]
   );
+
+  // ✨ FIX: Safely resolve and normalize all chart configurations ONCE when data or charts change,
+  // preventing heavy parsing loops and reference invalidations from running during pan/zoom animations.
+  const resolvedChartsMap = useMemo(() => {
+    const map = new Map<string, ChartConfig>();
+    if (!data || data.length === 0) {
+      activeCharts.forEach((chart, i) => {
+        map.set((chart.id ?? i).toString(), chart);
+      });
+      return map;
+    }
+
+    const sampleRow = data[0];
+    const columns = Object.keys(sampleRow);
+    const numericFallback = columns.find((k) => typeof sampleRow[k] === "number") || columns[1] || columns[0];
+
+    activeCharts.forEach((chart, i) => {
+      const id = (chart.id ?? i).toString();
+      if (!chart.y) {
+        map.set(id, chart);
+        return;
+      }
+
+      const yValue = Array.isArray(chart.y) ? chart.y[0] : chart.y;
+      const normalizedY = typeof yValue === 'string' ? yValue.toLowerCase().trim() : '';
+      const exactMatch = columns.find((k) => k.toLowerCase().trim() === normalizedY);
+
+      if (!exactMatch) {
+        map.set(id, { ...chart, y: numericFallback });
+      } else {
+        map.set(id, chart);
+      }
+    });
+
+    return map;
+  }, [activeCharts, data]);
 
   const [cards, setCards] = useState<CardState[]>(() =>
     activeCharts.map((c, i) => buildCard(c, i, i + 1))
   );
 
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
-  // Use state for isZooming so JSX re-renders correctly
   const [isZooming, setIsZooming] = useState(false);
-  // Track interaction state in a ref for non-rendering paths, and state for CSS transitions
   const [isInteracting, setIsInteracting] = useState(false);
   const isInteractingRef = useRef(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const maxZRef = useRef(activeCharts.length + 1);
 
-  // cardsRef must be declared BEFORE bringToFront which uses it
   const cardsRef = useRef(cards);
   useEffect(() => {
     cardsRef.current = cards;
@@ -123,8 +150,7 @@ export default function DashboardRenderer({
     viewportRef.current = viewport;
   }, [viewport]);
 
-  // ── Sync cards when activeCharts changes ─────────────────────────────────
-
+  // Sync cards when activeCharts changes
   useEffect(() => {
     setCards((prev) => {
       const existingMap = new Map(prev.map((c) => [c.id, c]));
@@ -136,30 +162,15 @@ export default function DashboardRenderer({
         if (chart.grid_config) {
           return {
             id,
-            x:
-              chart.grid_config.x ??
-              (existingCard?.x ??
-                CANVAS_PADDING + (i % 2) * (CARD_DEFAULT_WIDTH + GAP)),
-            y:
-              chart.grid_config.y ??
-              (existingCard?.y ??
-                CANVAS_PADDING +
-                  Math.floor(i / 2) * (CARD_DEFAULT_HEIGHT + GAP)),
-            width:
-              chart.grid_config.w ??
-              chart.grid_config.width ??
-              (existingCard?.width ?? CARD_DEFAULT_WIDTH),
-            height:
-              chart.grid_config.h ??
-              chart.grid_config.height ??
-              (existingCard?.height ?? CARD_DEFAULT_HEIGHT),
+            x: chart.grid_config.x ?? (existingCard?.x ?? CANVAS_PADDING + (i % 2) * (CARD_DEFAULT_WIDTH + GAP)),
+            y: chart.grid_config.y ?? (existingCard?.y ?? CANVAS_PADDING + Math.floor(i / 2) * (CARD_DEFAULT_HEIGHT + GAP)),
+            width: chart.grid_config.w ?? chart.grid_config.width ?? (existingCard?.width ?? CARD_DEFAULT_WIDTH),
+            height: chart.grid_config.h ?? chart.grid_config.height ?? (existingCard?.height ?? CARD_DEFAULT_HEIGHT),
             zIndex: chart.grid_config.zIndex ?? (existingCard?.zIndex ?? i + 1),
           };
         }
 
-        if (existingCard) {
-          return existingCard;
-        }
+        if (existingCard) return existingCard;
 
         maxZRef.current += 1;
         return buildCard(chart, i, maxZRef.current);
@@ -167,30 +178,21 @@ export default function DashboardRenderer({
     });
   }, [activeCharts]);
 
-  // ── bringToFront ─────────────────────────────────────────────────────────
-  // Defined AFTER cardsRef so it can safely reference it
-
+  // bringToFront
   const bringToFront = useCallback(
     (id: string) => {
       maxZRef.current += 1;
       const z = maxZRef.current;
-
       const updated = cardsRef.current.map((c) =>
         c.id === id ? { ...c, zIndex: z } : c
       );
-
       setCards(updated);
-
-      if (onLayoutChange) {
-        onLayoutChange(updated);
-      }
+      if (onLayoutChange) onLayoutChange(updated);
     },
     [onLayoutChange]
   );
 
-  // ── fitView ───────────────────────────────────────────────────────────────
-  // Declared before the useEffect that calls it
-
+  // fitView
   const fitView = useCallback(() => {
     const container = containerRef.current;
     const currentCards = cardsRef.current;
@@ -209,27 +211,22 @@ export default function DashboardRenderer({
       x: (cw - contentW * zoom) / 2 - minX * zoom + CANVAS_PADDING * zoom,
       y: (ch - contentH * zoom) / 2 - minY * zoom + CANVAS_PADDING * zoom,
     });
-  }, []); // no deps — reads via refs
+  }, []);
 
-  // ── Presentation mode auto-fit ────────────────────────────────────────────
-
+  // Presentation mode auto-fit
   useEffect(() => {
     if (isPresentationMode) {
-      const timer = setTimeout(() => {
-        fitView();
-      }, 150);
+      const timer = setTimeout(fitView, 150);
       return () => clearTimeout(timer);
     }
   }, [isPresentationMode, fitView]);
 
-  // ── Panning state ─────────────────────────────────────────────────────────
-
+  // Panning state
   const isPanning = useRef(false);
   const isSpaceDown = useRef(false);
   const panStart = useRef({ mouseX: 0, mouseY: 0, vpX: 0, vpY: 0 });
 
-  // ── Zoom helpers ──────────────────────────────────────────────────────────
-
+  // Zoom helpers
   const zoomToward = useCallback(
     (screenX: number, screenY: number, nextZoom: number) => {
       const clamped = clampZoom(nextZoom);
@@ -245,8 +242,7 @@ export default function DashboardRenderer({
     []
   );
 
-  // ── Wheel handler ─────────────────────────────────────────────────────────
-
+  // Wheel handler
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -265,18 +261,12 @@ export default function DashboardRenderer({
       if (e.ctrlKey || e.metaKey) {
         setIsZooming(true);
         const delta = -e.deltaY * ZOOM_SENSITIVITY;
-        const nextZoom = clampZoom(
-          viewportRef.current.zoom * (1 + delta * 8)
-        );
+        const nextZoom = clampZoom(viewportRef.current.zoom * (1 + delta * 8));
         zoomToward(screenX, screenY, nextZoom);
       } else {
         const speedX = e.shiftKey ? e.deltaY : e.deltaX;
         const speedY = e.shiftKey ? 0 : e.deltaY;
-        setViewport((vp) => ({
-          ...vp,
-          x: vp.x - speedX,
-          y: vp.y - speedY,
-        }));
+        setViewport((vp) => ({ ...vp, x: vp.x - speedX, y: vp.y - speedY }));
       }
 
       clearTimeout(timer);
@@ -294,8 +284,7 @@ export default function DashboardRenderer({
     };
   }, [zoomToward]);
 
-  // ── Keyboard pan ──────────────────────────────────────────────────────────
-
+  // Keyboard pan
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Space" && !e.repeat) {
@@ -319,8 +308,7 @@ export default function DashboardRenderer({
     };
   }, []);
 
-  // ── Container mouse down (pan) ────────────────────────────────────────────
-
+  // Container mouse down (pan)
   const onContainerMouseDown = useCallback((e: React.MouseEvent) => {
     const isMiddle = e.button === 1;
     const isSpacePan = e.button === 0 && isSpaceDown.current;
@@ -364,8 +352,7 @@ export default function DashboardRenderer({
     window.addEventListener("mouseup", onUp);
   }, []);
 
-  // ── Drag ──────────────────────────────────────────────────────────────────
-
+  // Drag
   const dragState = useRef<{
     id: string;
     startMouseX: number;
@@ -402,11 +389,7 @@ export default function DashboardRenderer({
         setCards((prev) =>
           prev.map((c) =>
             c.id === ds.id
-              ? {
-                  ...c,
-                  x: Math.max(0, ds.startCardX + dx),
-                  y: Math.max(0, ds.startCardY + dy),
-                }
+              ? { ...c, x: Math.max(0, ds.startCardX + dx), y: Math.max(0, ds.startCardY + dy) }
               : c
           )
         );
@@ -418,10 +401,7 @@ export default function DashboardRenderer({
         setIsInteracting(false);
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
-
-        if (onLayoutChange) {
-          onLayoutChange(cardsRef.current);
-        }
+        if (onLayoutChange) onLayoutChange(cardsRef.current);
       };
 
       window.addEventListener("mousemove", onMove);
@@ -430,8 +410,7 @@ export default function DashboardRenderer({
     [bringToFront, onLayoutChange, isPresentationMode]
   );
 
-  // ── Resize ────────────────────────────────────────────────────────────────
-
+  // Resize
   const resizeState = useRef<{
     id: string;
     dir: ResizeDir;
@@ -456,8 +435,7 @@ export default function DashboardRenderer({
       isInteractingRef.current = true;
       setIsInteracting(true);
       resizeState.current = {
-        id,
-        dir,
+        id, dir,
         startMouseX: e.clientX,
         startMouseY: e.clientY,
         startX: card.x,
@@ -476,19 +454,14 @@ export default function DashboardRenderer({
         setCards((prev) =>
           prev.map((c) => {
             if (c.id !== rs.id) return c;
-            let x = rs.startX,
-              y = rs.startY,
-              width = rs.startW,
-              height = rs.startH;
-            if (rs.dir.includes("e"))
-              width = Math.max(CARD_MIN_WIDTH, rs.startW + dx);
+            let x = rs.startX, y = rs.startY, width = rs.startW, height = rs.startH;
+            if (rs.dir.includes("e")) width = Math.max(CARD_MIN_WIDTH, rs.startW + dx);
             if (rs.dir.includes("w")) {
               const newW = Math.max(CARD_MIN_WIDTH, rs.startW - dx);
               x = rs.startX + (rs.startW - newW);
               width = newW;
             }
-            if (rs.dir.includes("s"))
-              height = Math.max(CARD_MIN_HEIGHT, rs.startH + dy);
+            if (rs.dir.includes("s")) height = Math.max(CARD_MIN_HEIGHT, rs.startH + dy);
             if (rs.dir.includes("n")) {
               const newH = Math.max(CARD_MIN_HEIGHT, rs.startH - dy);
               y = rs.startY + (rs.startH - newH);
@@ -505,10 +478,7 @@ export default function DashboardRenderer({
         setIsInteracting(false);
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
-
-        if (onLayoutChange) {
-          onLayoutChange(cardsRef.current);
-        }
+        if (onLayoutChange) onLayoutChange(cardsRef.current);
       };
 
       window.addEventListener("mousemove", onMove);
@@ -517,89 +487,47 @@ export default function DashboardRenderer({
     [bringToFront, onLayoutChange, isPresentationMode]
   );
 
-  // ── Zoom controls ─────────────────────────────────────────────────────────
-
   const zoomAtCenter = useCallback(
     (delta: number) => {
       const container = containerRef.current;
       if (!container) return;
       const { width, height } = container.getBoundingClientRect();
-      zoomToward(
-        width / 2,
-        height / 2,
-        clampZoom(viewportRef.current.zoom + delta)
-      );
+      zoomToward(width / 2, height / 2, clampZoom(viewportRef.current.zoom + delta));
     },
     [zoomToward]
   );
 
-  const zoomIn = useCallback(
-    () => zoomAtCenter(ZOOM_STEP),
-    [zoomAtCenter]
-  );
-  const zoomOut = useCallback(
-    () => zoomAtCenter(-ZOOM_STEP),
-    [zoomAtCenter]
-  );
-  const resetView = useCallback(
-    () => setViewport({ x: 0, y: 0, zoom: 1 }),
-    []
-  );
-
-  // ── Resize handles ────────────────────────────────────────────────────────
+  const zoomIn = useCallback(() => zoomAtCenter(ZOOM_STEP), [zoomAtCenter]);
+  const zoomOut = useCallback(() => zoomAtCenter(-ZOOM_STEP), [zoomAtCenter]);
+  const resetView = useCallback(() => setViewport({ x: 0, y: 0, zoom: 1 }), []);
 
   const renderHandles = (card: CardState) => {
     const dirs: ResizeDir[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
     const half = HANDLE_SIZE / 2;
     const posStyle = (dir: ResizeDir): React.CSSProperties => {
-      const base: React.CSSProperties = {
-        position: "absolute",
-        zIndex: 10,
-        cursor: RESIZE_CURSORS[dir],
-      };
-      if (dir === "nw")
-        return { ...base, top: -half, left: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
-      if (dir === "ne")
-        return { ...base, top: -half, right: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
-      if (dir === "sw")
-        return { ...base, bottom: -half, left: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
-      if (dir === "se")
-        return { ...base, bottom: -half, right: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
-      if (dir === "n")
-        return { ...base, top: -half, left: HANDLE_SIZE, right: HANDLE_SIZE, height: HANDLE_SIZE };
-      if (dir === "s")
-        return { ...base, bottom: -half, left: HANDLE_SIZE, right: HANDLE_SIZE, height: HANDLE_SIZE };
-      if (dir === "w")
-        return { ...base, top: HANDLE_SIZE, bottom: HANDLE_SIZE, left: -half, width: HANDLE_SIZE };
-      if (dir === "e")
-        return { ...base, top: HANDLE_SIZE, bottom: HANDLE_SIZE, right: -half, width: HANDLE_SIZE };
+      const base: React.CSSProperties = { position: "absolute", zIndex: 10, cursor: RESIZE_CURSORS[dir] };
+      if (dir === "nw") return { ...base, top: -half, left: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
+      if (dir === "ne") return { ...base, top: -half, right: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
+      if (dir === "sw") return { ...base, bottom: -half, left: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
+      if (dir === "se") return { ...base, bottom: -half, right: -half, width: HANDLE_SIZE, height: HANDLE_SIZE };
+      if (dir === "n") return { ...base, top: -half, left: HANDLE_SIZE, right: HANDLE_SIZE, height: HANDLE_SIZE };
+      if (dir === "s") return { ...base, bottom: -half, left: HANDLE_SIZE, right: HANDLE_SIZE, height: HANDLE_SIZE };
+      if (dir === "w") return { ...base, top: HANDLE_SIZE, bottom: HANDLE_SIZE, left: -half, width: HANDLE_SIZE };
+      if (dir === "e") return { ...base, top: HANDLE_SIZE, bottom: HANDLE_SIZE, right: -half, width: HANDLE_SIZE };
       return base;
     };
 
     return dirs.map((dir) => (
-      <div
-        key={dir}
-        style={posStyle(dir)}
-        onMouseDown={(e) => onResizeMouseDown(e, card.id, dir)}
-        className="group"
-      >
+      <div key={dir} style={posStyle(dir)} onMouseDown={(e) => onResizeMouseDown(e, card.id, dir)} className="group">
         {["nw", "ne", "sw", "se"].includes(dir) && (
           <div
-            style={{
-              position: "absolute",
-              inset: 1,
-              borderRadius: 2,
-              background: "rgba(99,102,241,0)",
-              transition: "background 0.15s",
-            }}
+            style={{ position: "absolute", inset: 1, borderRadius: 2, background: "rgba(99,102,241,0)", transition: "background 0.15s" }}
             className="group-hover:!bg-indigo-500"
           />
         )}
       </div>
     ));
   };
-
-  // ── Empty state ───────────────────────────────────────────────────────────
 
   if (activeCharts.length === 0) {
     return (
@@ -612,11 +540,8 @@ export default function DashboardRenderer({
     );
   }
 
-  // ── Render ────────────────────────────────────────────────────────────────
-
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {/* Canvas container — handles background dot-grid only */}
       <div
         ref={containerRef}
         className="w-full h-full overflow-hidden select-none"
@@ -625,59 +550,34 @@ export default function DashboardRenderer({
           backgroundSize: `${28 * viewport.zoom}px ${28 * viewport.zoom}px`,
           backgroundPosition: `${viewport.x}px ${viewport.y}px`,
           backgroundColor: isPresentationMode ? "#ffffff" : "#f8f8fc",
-          // No transform here — only the inner canvas uses viewport transform
           cursor: "default",
         }}
         onMouseDown={onContainerMouseDown}
       >
-        {/* Inner canvas — the actual transformed world */}
         <div
           style={{
             position: "absolute",
-            top: 0,
-            left: 0,
-            width: 0,
-            height: 0,
+            top: 0, left: 0, width: 0, height: 0,
             transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
             transformOrigin: "0 0",
-            transition: isInteracting
-              ? "none"
-              : "transform 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+            transition: isInteracting ? "none" : "transform 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94)",
             willChange: "transform",
           }}
         >
           {cards.map((card) => {
-            const chart = activeCharts.find(
-              (c, i) => (c.id ?? i).toString() === card.id
-            );
-            if (!chart) return null;
+            // ✨ Get pre-calculated configuration from cached Map
+            const resolvedChart = resolvedChartsMap.get(card.id);
+            if (!resolvedChart) return null;
 
-            // Resolve y-axis key against actual data
-            if (data && data.length > 0 && chart.y) {
-              const sampleRow = data[0];
-              const resolvedKey = Object.keys(sampleRow).find(
-                (k) =>
-                  k.toLowerCase().trim() === chart.y?.toLowerCase().trim()
-              );
-              if (!resolvedKey) {
-                chart.y =
-                  Object.keys(sampleRow).find(
-                    (k) => typeof sampleRow[k] === "number"
-                  ) ?? Object.keys(sampleRow)[1];
-              }
-            }
-
-            const chartIndex = activeCharts.indexOf(chart);
+            const chartIndex = activeCharts.findIndex((c, i) => (c.id ?? i).toString() === card.id);
 
             return (
               <div
                 key={card.id}
                 style={{
                   position: "absolute",
-                  left: card.x,
-                  top: card.y,
-                  width: card.width,
-                  height: card.height,
+                  left: card.x, top: card.y,
+                  width: card.width, height: card.height,
                   zIndex: card.zIndex,
                 }}
                 className="group/card"
@@ -686,15 +586,12 @@ export default function DashboardRenderer({
                 {/* Card body */}
                 <div
                   style={{
-                    width: "100%",
-                    height: "100%",
+                    width: "100%", height: "100%",
                     background: "white",
                     borderRadius: 16,
                     border: "1.5px solid rgba(99,102,241,0.12)",
-                    boxShadow:
-                      "0 4px 6px -1px rgba(0,0,0,0.06), 0 10px 30px -5px rgba(99,102,241,0.08)",
-                    display: "flex",
-                    flexDirection: "column",
+                    boxShadow: "0 4px 6px -1px rgba(0,0,0,0.06), 0 10px 30px -5px rgba(99,102,241,0.08)",
+                    display: "flex", flexDirection: "column",
                     overflow: "hidden",
                     transition: "box-shadow 0.2s, border-color 0.2s",
                     position: "relative",
@@ -704,43 +601,28 @@ export default function DashboardRenderer({
                   {/* Drag handle / toolbar */}
                   {!isPresentationMode && (
                     <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between", // fixed typo: justifycontent → justifyContent
-                        padding: "10px 14px 8px",
-                        borderBottom: "1px solid rgba(0,0,0,0.05)",
-                        flexShrink: 0,
-                        background:
-                          "linear-gradient(to bottom, rgba(248,248,252,0.9), rgba(255,255,255,0))",
-                      }}
+style={{
+  display: "flex", alignItems: "center",
+  justifyContent: "space-between", // ✨ camelCase fix
+  padding: "10px 14px 8px",
+  borderBottom: "1px solid rgba(0,0,0,0.05)",
+  flexShrink: 0,
+  background: "linear-gradient(to bottom, rgba(248,248,252,0.9), rgba(255,255,255,0))",
+}}
                     >
                       <div
                         onMouseDown={(e) => onDragMouseDown(e, card.id)}
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 5,
-                          cursor: "grab",
-                          padding: "3px 8px",
-                          borderRadius: 6,
-                          userSelect: "none",
-                          fontSize: 11,
-                          fontWeight: 600,
-                          letterSpacing: "0.04em",
-                          color: "#9ca3af",
-                          background: "transparent",
-                          transition: "background 0.15s, color 0.15s",
+                          display: "flex", alignItems: "center", gap: 5,
+                          cursor: "grab", padding: "3px 8px", borderRadius: 6,
+                          userSelect: "none", fontSize: 11, fontWeight: 600,
+                          letterSpacing: "0.04em", color: "#9ca3af",
+                          background: "transparent", transition: "background 0.15s, color 0.15s",
                         }}
                         className="hover:!bg-indigo-50 hover:!text-indigo-500 active:cursor-grabbing"
                         title="Drag to move"
                       >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 12 12"
-                          fill="currentColor"
-                        >
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
                           <circle cx="3" cy="3" r="1.2" />
                           <circle cx="9" cy="3" r="1.2" />
                           <circle cx="3" cy="6" r="1.2" />
@@ -751,38 +633,21 @@ export default function DashboardRenderer({
                         MOVE
                       </div>
 
-                      <div
-                        style={{ display: "flex", alignItems: "center", gap: 8 }}
-                      >
-                        <span
-                          style={{
-                            fontSize: 10,
-                            color: "#d1d5db",
-                            fontVariantNumeric: "tabular-nums",
-                            letterSpacing: "0.02em",
-                          }}
-                        >
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 10, color: "#d1d5db", fontVariantNumeric: "tabular-nums", letterSpacing: "0.02em" }}>
                           {Math.round(card.width)} × {Math.round(card.height)}
                         </span>
                         {onRemove && (
                           <button
                             onClick={() => {
-                              onRemove(chart.id ?? chartIndex);
-                              setCards((prev) =>
-                                prev.filter((c) => c.id !== card.id)
-                              );
+                              onRemove(resolvedChart.id ?? chartIndex);
+                              setCards((prev) => prev.filter((c) => c.id !== card.id));
                             }}
                             style={{
-                              fontSize: 11,
-                              fontWeight: 600,
-                              color: "#f87171",
-                              background: "transparent",
-                              border: "none",
-                              borderRadius: 5,
-                              padding: "2px 6px",
-                              cursor: "pointer",
-                              transition: "background 0.15s, color 0.15s",
-                              letterSpacing: "0.03em",
+                              fontSize: 11, fontWeight: 600, color: "#f87171",
+                              background: "transparent", border: "none", borderRadius: 5,
+                              padding: "2px 6px", cursor: "pointer",
+                              transition: "background 0.15s, color 0.15s", letterSpacing: "0.03em",
                             }}
                             className="hover:!bg-red-50 hover:!text-red-600"
                           >
@@ -794,53 +659,38 @@ export default function DashboardRenderer({
                   )}
 
                   {/* Chart title */}
-                  {chart.title && (
+                  {resolvedChart.title && (
                     <div
                       style={{
-                        padding: "10px 16px 0",
-                        fontSize: 13,
-                        fontWeight: 700,
-                        color: "#1e1b4b",
-                        letterSpacing: "-0.02em",
-                        flexShrink: 0,
-                        userSelect: "none",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        padding: "10px 16px 0", fontSize: 13, fontWeight: 700,
+                        color: "#1e1b4b", letterSpacing: "-0.02em", flexShrink: 0,
+                        userSelect: "none", overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap",
                       }}
                     >
-                      {chart.title}
+                      {resolvedChart.title}
                     </div>
                   )}
 
                   {/* Chart body */}
-                  <div
-                    style={{ flex: 1, minHeight: 0, padding: "8px 12px 12px" }}
-                  >
-                    {chart.type && data?.length ? (
+                  <div style={{ flex: 1, minHeight: 0, padding: "8px 12px 12px" }}>
+                    {resolvedChart.type && data?.length ? (
                       <div
                         style={{
-                          width: "100%",
-                          height: "100%",
-                          // Disable pointer events while zooming to prevent
-                          // chart interaction interfering with pinch/scroll zoom
+                          width: "100%", height: "100%",
                           pointerEvents: isZooming ? "none" : "auto",
                         }}
                       >
-                        <ChartRenderer chart={chart} data={data} />
+                        <ChartRenderer chart={resolvedChart} data={data} />
                       </div>
                     ) : (
                       <div
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          height: "100%",
-                          color: "#d1d5db",
-                          fontSize: 12,
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          height: "100%", color: "#d1d5db", fontSize: 12,
                         }}
                       >
-                        Invalid or empty chart
+                        {!resolvedChart.type ? "Missing chart type" : "No data available"}
                       </div>
                     )}
                   </div>
@@ -850,34 +700,15 @@ export default function DashboardRenderer({
                     <div
                       onMouseDown={(e) => onResizeMouseDown(e, card.id, "se")}
                       style={{
-                        position: "absolute",
-                        bottom: 6,
-                        right: 6,
-                        width: 14,
-                        height: 14,
-                        opacity: 0,
-                        transition: "opacity 0.2s",
-                        cursor: "nwse-resize",
+                        position: "absolute", bottom: 6, right: 6,
+                        width: 14, height: 14, opacity: 0,
+                        transition: "opacity 0.2s", cursor: "nwse-resize",
                       }}
                       className="group-hover/card:!opacity-100"
                     >
-                      <svg
-                        viewBox="0 0 14 14"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          d="M13 1 L13 13 L1 13"
-                          stroke="#a5b4fc"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M13 6 L13 13 L6 13"
-                          stroke="#6366f1"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                        />
+                      <svg viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M13 1 L13 13 L1 13" stroke="#a5b4fc" strokeWidth="2" strokeLinecap="round" />
+                        <path d="M13 6 L13 13 L6 13" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" />
                       </svg>
                     </div>
                   )}
@@ -885,13 +716,7 @@ export default function DashboardRenderer({
 
                 {/* Edge/corner resize handles */}
                 {!isPresentationMode && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: -HANDLE_SIZE / 2,
-                      pointerEvents: "none",
-                    }}
-                  >
+                  <div style={{ position: "absolute", inset: -HANDLE_SIZE / 2, pointerEvents: "none" }}>
                     {renderHandles(card)}
                   </div>
                 )}
@@ -899,11 +724,8 @@ export default function DashboardRenderer({
                 {/* Hover ring */}
                 <div
                   style={{
-                    position: "absolute",
-                    inset: -2,
-                    borderRadius: 18,
-                    border: "2px solid transparent",
-                    pointerEvents: "none",
+                    position: "absolute", inset: -2, borderRadius: 18,
+                    border: "2px solid transparent", pointerEvents: "none",
                     transition: "border-color 0.2s",
                   }}
                   className="group-hover/card:!border-indigo-300"
@@ -914,7 +736,7 @@ export default function DashboardRenderer({
         </div>
       </div>
 
-      {/* ── Zoom Toolbar ──────────────────────────────────────────────────── */}
+      {/* Zoom Toolbar */}
       <div className="absolute bottom-4 left-4 z-[99] flex items-center gap-1 bg-white/90 backdrop-blur-md px-2 py-1.5 rounded-xl border border-indigo-100 shadow-lg select-none">
         <button
           onClick={zoomOut}
@@ -922,15 +744,7 @@ export default function DashboardRenderer({
           className="w-8 h-8 flex items-center justify-center text-gray-600 rounded-lg transition-all hover:bg-indigo-50 hover:text-indigo-600 active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
           title="Zoom Out (Ctrl + Scroll)"
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
         </button>
@@ -949,15 +763,7 @@ export default function DashboardRenderer({
           className="w-8 h-8 flex items-center justify-center text-gray-600 rounded-lg transition-all hover:bg-indigo-50 hover:text-indigo-600 active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
           title="Zoom In (Ctrl + Scroll)"
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
@@ -970,16 +776,7 @@ export default function DashboardRenderer({
           className="w-8 h-8 flex items-center justify-center text-gray-600 rounded-lg transition-all hover:bg-indigo-50 hover:text-indigo-600 active:scale-95"
           title="Fit all charts in view"
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M8 3H5a2 2 0 0 0-2 2v3" />
             <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
             <path d="M3 16v3a2 2 0 0 0 2 2h3" />
@@ -988,20 +785,14 @@ export default function DashboardRenderer({
         </button>
       </div>
 
-      {/* ── Hint Bar ──────────────────────────────────────────────────────── */}
+      {/* Hint Bar */}
       <div className="absolute bottom-4 right-4 z-[99] flex items-center gap-2 text-[10px] text-gray-400 bg-white/70 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-gray-100 select-none pointer-events-none">
         <span>
-          <kbd className="font-mono bg-gray-100 text-gray-500 px-1 py-0.5 rounded text-[9px]">
-            Ctrl
-          </kbd>{" "}
-          + scroll zoom
+          <kbd className="font-mono bg-gray-100 text-gray-500 px-1 py-0.5 rounded text-[9px]">Ctrl</kbd> + scroll zoom
         </span>
         <span className="text-gray-200">·</span>
         <span>
-          <kbd className="font-mono bg-gray-100 text-gray-500 px-1 py-0.5 rounded text-[9px]">
-            Space
-          </kbd>{" "}
-          + drag pan
+          <kbd className="font-mono bg-gray-100 text-gray-500 px-1 py-0.5 rounded text-[9px]">Space</kbd> + drag pan
         </span>
         <span className="text-gray-200">·</span>
         <span>Middle-click drag pan</span>
