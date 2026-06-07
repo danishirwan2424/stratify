@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import DashboardRenderer from "../../dashboard/DashboardRenderer";
 import { MoreVertical, Trash2, Pencil, Share2, RefreshCw, WifiOff } from "lucide-react";
 import Swal from "sweetalert2";
+import { motion, AnimatePresence } from "framer-motion"; // ✨ Import animations
 
 type Dashboard = {
   dashboard_id: number;
@@ -13,9 +14,6 @@ type Dashboard = {
 
 type FetchState = "idle" | "loading" | "success" | "error";
 
-// =========================
-// HELPER: safely parse user from localStorage
-// =========================
 function getCurrentUser(): { user_id: number } | null {
   try {
     const raw = localStorage.getItem("user");
@@ -29,7 +27,7 @@ function getCurrentUser(): { user_id: number } | null {
 }
 
 // =========================
-// PROJECT CARD
+// PROJECT CARD (Converted to framer motion)
 // =========================
 function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) {
   const [openMenu, setOpenMenu] = useState(false);
@@ -38,7 +36,11 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
   const data = project.layout_config?.data || [];
 
   return (
-    <div
+    <motion.div
+      layout // ✨ Automatically moves this item smoothly if other elements shift layout position
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }} // ✨ Smooth fade-out upon deletion
       className="group relative p-4 border rounded-lg bg-white hover:shadow-md transition cursor-pointer flex flex-col justify-between select-none"
       onClick={() => window.open(`/dashboard/${project.dashboard_id}`, "_blank")}
     >
@@ -106,7 +108,7 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
           </button>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }
 
@@ -119,7 +121,6 @@ export default function RecentView() {
   const [fetchState, setFetchState] = useState<FetchState>("idle");
   const [errorMessage, setErrorMessage] = useState<string>("");
 
-  // Read user once on mount
   useEffect(() => {
     const user = getCurrentUser();
     if (!user) {
@@ -129,31 +130,19 @@ export default function RecentView() {
     setCurrentUserId(user.user_id);
   }, []);
 
-  // Fetch dashboards — wrapped in useCallback so retry button can call it too
   const fetchProjects = useCallback(async (userId: number) => {
     setFetchState("loading");
     setErrorMessage("");
 
     try {
       const res = await fetch(`http://127.0.0.1:8000/dashboards?user_id=${userId}`);
-
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
-
       const data: Dashboard[] = await res.json();
-
-      // Client-side safety filter: never render another user's projects
       const ownProjects = data.filter((p) => p.user_id === userId);
-      if (ownProjects.length !== data.length) {
-        console.warn(
-          `⚠️ Filtered out ${data.length - ownProjects.length} project(s) belonging to other users.`
-        );
-      }
-
       setProjects(ownProjects);
       setFetchState("success");
     } catch (err: any) {
       console.error("❌ Fetch error:", err);
-
       const isConnectionRefused =
         err?.message?.includes("Failed to fetch") ||
         err?.message?.includes("ERR_CONNECTION_REFUSED");
@@ -167,39 +156,30 @@ export default function RecentView() {
     }
   }, []);
 
-  // Trigger fetch when userId is ready
   useEffect(() => {
     if (!currentUserId) return;
     fetchProjects(currentUserId);
   }, [currentUserId, fetchProjects]);
 
-  // =========================
-  // RENAME (UI only)
-  // =========================
-const handleRename = async (id: number) => {
-  const newName = prompt("Enter new project name:");
-  if (!newName) return;
+  const handleRename = async (id: number) => {
+    const newName = prompt("Enter new project name:");
+    if (!newName) return;
 
-  // 1. Update UI Instantly (Optimistic UI Update)
-  setProjects((prev) =>
-    prev.map((p) => (p.dashboard_id === id ? { ...p, title: newName } : p))
-  );
+    setProjects((prev) =>
+      prev.map((p) => (p.dashboard_id === id ? { ...p, title: newName } : p))
+    );
 
-  // 2. ⚠️ Make sure to persist this to your database!
-  try {
-    await fetch(`http://127.0.0.1:8000/dashboards/${id}?user_id=${currentUserId}`, {
-      method: "PATCH", // or PUT depending on your FastAPI setup
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: newName }),
-    });
-  } catch (err) {
-    console.error("Failed to save renamed title to backend", err);
-  }
-};
+    try {
+      await fetch(`http://127.0.0.1:8000/dashboards/${id}?user_id=${currentUserId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: newName }),
+      });
+    } catch (err) {
+      console.error("Failed to save renamed title to backend", err);
+    }
+  };
 
-  // =========================
-  // DELETE
-  // =========================
   const handleDelete = async (id: number) => {
     if (!currentUserId) return;
 
@@ -222,6 +202,7 @@ const handleRename = async (id: number) => {
 
       if (!res.ok) throw new Error("Delete failed");
 
+      // UI state updates instantly triggering our exit animations
       setProjects((prev) => prev.filter((p) => p.dashboard_id !== id));
 
       Swal.fire({ title: "Deleted!", icon: "success", timer: 1500, showConfirmButton: false });
@@ -231,18 +212,12 @@ const handleRename = async (id: number) => {
     }
   };
 
-  // =========================
-  // SHARE
-  // =========================
   const handleShare = (id: number) => {
     const url = `${window.location.origin}/dashboard/${id}`;
     navigator.clipboard.writeText(url);
     alert("Link copied!");
   };
 
-  // =========================
-  // RENDER STATES
-  // =========================
   if (!currentUserId) {
     return <p className="text-gray-500">Please log in to view your projects.</p>;
   }
@@ -284,15 +259,18 @@ const handleRename = async (id: number) => {
         <p className="text-gray-500">No projects yet.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {projects.map((project) => (
-            <ProjectCard
-              key={project.dashboard_id}
-              project={project}
-              handleDelete={handleDelete}
-              handleRename={handleRename}
-              handleShare={handleShare}
-            />
-          ))}
+          {/* ✨ AnimatePresence catches when React nodes unmount to run exit animations */}
+          <AnimatePresence>
+            {projects.map((project) => (
+              <ProjectCard
+                key={project.dashboard_id}
+                project={project}
+                handleDelete={handleDelete}
+                handleRename={handleRename}
+                handleShare={handleShare}
+              />
+            ))}
+          </AnimatePresence>
         </div>
       )}
     </div>
