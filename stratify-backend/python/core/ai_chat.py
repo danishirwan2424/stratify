@@ -22,34 +22,33 @@ def _text_cols(df: pd.DataFrame) -> list[str]:
     return df.select_dtypes(include=["object", "category"]).columns.tolist()
 
 
-def _find_column(df: pd.DataFrame, question: str) -> Optional[str]:
-    """
-    Match a column name from a natural language question.
-    Sorted longest-first to prevent substring collisions (e.g. 'sales' 
-    matching before 'total sales').
-    """
-    sorted_cols = sorted(df.columns, key=len, reverse=True)
+def _date_cols(df: pd.DataFrame) -> list[str]:
+    candidates = []
+    for col in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[col]):
+            candidates.append(col)
+        elif re.search(r"(date|time|month|year|day|period|week)", col, re.I):
+            candidates.append(col)
+    return candidates
 
-    # 1. Direct lowercase substring match
+
+def _find_column(df: pd.DataFrame, question: str) -> Optional[str]:
+    sorted_cols = sorted(df.columns, key=len, reverse=True)
     for col in sorted_cols:
         if col.lower() in question:
             return col
-
-    # 2. Fuzzy fallback for typos
     words = question.split()
     for word in words:
         matches = difflib.get_close_matches(word, [c.lower() for c in sorted_cols], n=1, cutoff=0.7)
         if matches:
             return next(c for c in sorted_cols if c.lower() == matches[0])
-
     return None
 
 
 def _format_number(val: float) -> str:
-    """Format numbers naturally — no decimals for whole numbers."""
     try:
         return f"{val:,.0f}" if val == int(val) else f"{val:,.2f}"
-    except (ValueError, OverflowError):
+    except (ValueError, OverflowError, TypeError):
         return str(val)
 
 
@@ -66,33 +65,14 @@ def _suggestion_chips(exclude: list[str] = None) -> list[str]:
 
 
 # ─────────────────────────────────────────────
-# Analytics Helpers
+# Business Intelligence Engine
 # ─────────────────────────────────────────────
 
-def _quick_stats_snapshot(df: pd.DataFrame) -> str:
-    """Generate a brief, human-friendly stats snapshot for the fallback."""
-    cols = _numeric_cols(df)
-    if not cols:
-        return "There are no numeric columns in this dataset to crunch numbers on."
-
-    lines = ["Here's a quick peek at the numbers:\n"]
-    for col in cols[:3]:
-        mean = df[col].mean()
-        low  = df[col].min()
-        high = df[col].max()
-        lines.append(
-            f"- **{col}** averages **{_format_number(mean)}**, "
-            f"ranging from {_format_number(low)} to {_format_number(high)}."
-        )
-    return "\n".join(lines)
-
-
 def _detect_outliers(df: pd.DataFrame) -> list[dict]:
-    """IQR-based outlier detection across all numeric columns."""
     results = []
     for col in _numeric_cols(df):
         q1, q3 = df[col].quantile(0.25), df[col].quantile(0.75)
-        iqr    = q3 - q1
+        iqr = q3 - q1
         lower, upper = q1 - 1.5 * iqr, q3 + 1.5 * iqr
         outliers = df[(df[col] < lower) | (df[col] > upper)]
         if not outliers.empty:
@@ -103,6 +83,337 @@ def _detect_outliers(df: pd.DataFrame) -> list[dict]:
                 "upper":  upper,
             })
     return results
+
+
+def _detect_correlations(df: pd.DataFrame) -> list[dict]:
+    """Find strong correlations between numeric columns."""
+    num = _numeric_cols(df)
+    if len(num) < 2:
+        return []
+    corr_matrix = df[num].corr()
+    pairs = []
+    for i in range(len(num)):
+        for j in range(i + 1, len(num)):
+            val = corr_matrix.iloc[i, j]
+            if abs(val) >= 0.65:
+                pairs.append({
+                    "col_a": num[i],
+                    "col_b": num[j],
+                    "r":     round(val, 3),
+                    "strength": "strong" if abs(val) >= 0.85 else "moderate",
+                    "direction": "positive" if val > 0 else "negative",
+                })
+    return sorted(pairs, key=lambda x: abs(x["r"]), reverse=True)
+
+
+def _detect_mom_trend(df: pd.DataFrame) -> list[dict]:
+    """Detect month-over-month or period-over-period change for numeric columns."""
+    date_col = next((_d for _d in _date_cols(df) if _d in df.columns), None)
+    if not date_col:
+        return []
+
+    trends = []
+    try:
+        temp = df.copy()
+        temp[date_col] = pd.to_datetime(temp[date_col], errors="coerce")
+        temp = temp.dropna(subset=[date_col]).sort_values(date_col)
+        temp["_period"] = temp[date_col].dt.to_period("M")
+
+        for col in _numeric_cols(df):
+            grouped = temp.groupby("_period")[col].sum().reset_index()
+            if len(grouped) < 2:
+                continue
+            last   = float(grouped.iloc[-1][col])
+            prev   = float(grouped.iloc[-2][col])
+            if prev == 0:
+                continue
+            pct    = ((last - prev) / prev) * 100
+            trends.append({
+                "column":  col,
+                "current": last,
+                "previous": prev,
+                "pct_change": round(pct, 1),
+                "direction": "up" if pct > 0 else "down",
+            })
+    except Exception:
+        pass
+    return sorted(trends, key=lambda x: abs(x["pct_change"]), reverse=True)
+
+
+def _detect_category_concentration(df: pd.DataFrame) -> list[dict]:
+    """Detect if one category dominates a metric (Pareto-style insight)."""
+    cat_cols = _text_cols(df)
+    num_cols = _numeric_cols(df)
+    if not cat_cols or not num_cols:
+        return []
+
+    insights = []
+    for cat in cat_cols[:2]:
+        for num in num_cols[:2]:
+            try:
+                grouped = df.groupby(cat)[num].sum().sort_values(ascending=False)
+                total   = grouped.sum()
+                if total == 0:
+                    continue
+                top_val  = grouped.iloc[0]
+                top_pct  = (top_val / total) * 100
+                top_name = grouped.index[0]
+
+                # Top-2 concentration
+                top2_pct = (grouped.iloc[:2].sum() / total) * 100 if len(grouped) >= 2 else top_pct
+
+                if top_pct >= 35:
+                    insights.append({
+                        "category_col": cat,
+                        "metric_col":   num,
+                        "top_value":    top_name,
+                        "top_pct":      round(top_pct, 1),
+                        "top2_pct":     round(top2_pct, 1),
+                        "total":        total,
+                    })
+            except Exception:
+                continue
+    return insights
+
+
+def _detect_low_performers(df: pd.DataFrame) -> list[dict]:
+    """Identify categories significantly below average."""
+    cat_cols = _text_cols(df)
+    num_cols = _numeric_cols(df)
+    if not cat_cols or not num_cols:
+        return []
+
+    findings = []
+    for cat in cat_cols[:1]:
+        for num in num_cols[:2]:
+            try:
+                grouped = df.groupby(cat)[num].sum().reset_index()
+                mean_val = grouped[num].mean()
+                std_val  = grouped[num].std()
+                threshold = mean_val - std_val
+                low = grouped[grouped[num] < threshold].sort_values(num)
+                for _, row in low.iterrows():
+                    findings.append({
+                        "category_col": cat,
+                        "metric_col":   num,
+                        "name":         row[cat],
+                        "value":        row[num],
+                        "mean":         mean_val,
+                        "pct_of_avg":   round((row[num] / mean_val) * 100, 1) if mean_val else 0,
+                    })
+            except Exception:
+                continue
+    return findings
+
+
+def _cost_vs_revenue_check(df: pd.DataFrame) -> Optional[dict]:
+    """Check if costs are growing faster than revenue — a key risk signal."""
+    num_cols = _numeric_cols(df)
+    rev_col  = next((c for c in num_cols if re.search(r"revenue|sales|income", c, re.I)), None)
+    cost_col = next((c for c in num_cols if re.search(r"cost|expense|spend", c, re.I)), None)
+    if not rev_col or not cost_col:
+        return None
+
+    rev_total  = df[rev_col].sum()
+    cost_total = df[cost_col].sum()
+    if rev_total == 0:
+        return None
+
+    margin = ((rev_total - cost_total) / rev_total) * 100
+    risk   = cost_total > rev_total * 0.85
+
+    return {
+        "revenue":  rev_total,
+        "cost":     cost_total,
+        "margin":   round(margin, 1),
+        "risk":     risk,
+        "rev_col":  rev_col,
+        "cost_col": cost_col,
+    }
+
+
+def _build_auto_insights(df: pd.DataFrame) -> list[str]:
+    """
+    Generate plain-English business insights automatically.
+    Returns a list of markdown strings, most critical first.
+    """
+    insights = []
+
+    # 1. Period-over-period trends
+    trends = _detect_mom_trend(df)
+    for t in trends[:2]:
+        emoji = "📈" if t["direction"] == "up" else "📉"
+        sign  = "+" if t["pct_change"] > 0 else ""
+        insights.append(
+            f"{emoji} **{t['column']}** changed **{sign}{t['pct_change']}%** "
+            f"period-over-period "
+            f"({_format_number(t['previous'])} → {_format_number(t['current'])})."
+        )
+
+    # 2. Cost vs Revenue risk
+    cvr = _cost_vs_revenue_check(df)
+    if cvr:
+        if cvr["risk"]:
+            insights.append(
+                f"⚠️ **Margin Alert:** Costs ({_format_number(cvr['cost'])}) "
+                f"are consuming **{100 - cvr['margin']:.1f}%** of revenue "
+                f"({_format_number(cvr['revenue'])}). "
+                f"Profit margin is only **{cvr['margin']:.1f}%**."
+            )
+        else:
+            insights.append(
+                f"✅ **Healthy Margin:** Operating at **{cvr['margin']:.1f}%** profit margin."
+            )
+
+    # 3. Category concentration
+    concentrations = _detect_category_concentration(df)
+    for c in concentrations[:2]:
+        insights.append(
+            f"🎯 **{c['top_value']}** accounts for **{c['top_pct']}%** of total "
+            f"{c['metric_col']} — top 2 combined: {c['top2_pct']}%."
+        )
+
+    # 4. Outliers
+    outliers = _detect_outliers(df)
+    for o in outliers[:2]:
+        insights.append(
+            f"🔍 **{o['count']} outlier(s)** detected in `{o['column']}` "
+            f"(expected range: {_format_number(o['lower'])} – {_format_number(o['upper'])})."
+        )
+
+    # 5. Correlations
+    correlations = _detect_correlations(df)
+    for c in correlations[:1]:
+        insights.append(
+            f"🔗 **{c['strength'].title()} {c['direction']} correlation** (r={c['r']}) "
+            f"between `{c['col_a']}` and `{c['col_b']}` — "
+            f"{'rising together' if c['direction'] == 'positive' else 'inverse relationship'}."
+        )
+
+    # 6. Low performers
+    low = _detect_low_performers(df)
+    for lp in low[:1]:
+        insights.append(
+            f"⬇️ **{lp['name']}** is underperforming — "
+            f"{_format_number(lp['value'])} in {lp['metric_col']} "
+            f"({lp['pct_of_avg']}% of average)."
+        )
+
+    # 7. Missing data warning
+    null_pct = (df.isnull().sum().sum() / df.size * 100) if df.size else 0
+    if null_pct > 10:
+        insights.append(
+            f"🚨 **Data Quality Issue:** {null_pct:.1f}% of cells are missing. "
+            f"This may skew analysis."
+        )
+
+    return insights if insights else [
+        "✅ Dataset looks clean with no major anomalies detected."
+    ]
+
+
+def _build_recommendations(df: pd.DataFrame, insights: list[str]) -> list[str]:
+    """Convert insights into actionable business recommendations."""
+    recs = []
+
+    cvr = _cost_vs_revenue_check(df)
+    if cvr and cvr["risk"]:
+        recs.append(f"💡 **Review cost structure** — expenses are dangerously close to revenue. "
+                    f"Identify the top cost drivers and benchmark against industry norms.")
+
+    trends = _detect_mom_trend(df)
+    for t in trends[:1]:
+        if t["direction"] == "down" and t["pct_change"] < -10:
+            recs.append(f"💡 **Investigate the {t['pct_change']}% decline in {t['column']}** — "
+                        f"determine if this is seasonal, structural, or driven by a specific segment.")
+        elif t["direction"] == "up" and t["pct_change"] > 15:
+            recs.append(f"💡 **Capitalise on {t['column']} growth (+{t['pct_change']}%)** — "
+                        f"identify what's driving this and scale those activities.")
+
+    concentrations = _detect_category_concentration(df)
+    for c in concentrations[:1]:
+        recs.append(f"💡 **Reduce concentration risk** — {c['top_value']} drives {c['top_pct']}% of "
+                    f"{c['metric_col']}. Diversify or hedge dependency on this segment.")
+
+    low = _detect_low_performers(df)
+    for lp in low[:1]:
+        recs.append(f"💡 **Investigate {lp['name']}** — performing at only {lp['pct_of_avg']}% of average "
+                    f"{lp['metric_col']}. Determine root cause and decide: invest, fix, or exit.")
+
+    outliers = _detect_outliers(df)
+    if outliers:
+        cols = ", ".join(f"`{o['column']}`" for o in outliers[:2])
+        recs.append(f"💡 **Validate outlier data in {cols}** — confirm whether these are "
+                    f"legitimate records or data entry errors before making decisions.")
+
+    correlations = _detect_correlations(df)
+    for c in correlations[:1]:
+        if c["direction"] == "positive":
+            recs.append(f"💡 **Leverage the `{c['col_a']}` – `{c['col_b']}` relationship** — "
+                        f"a {c['strength']} positive correlation means improving one may lift the other.")
+        else:
+            recs.append(f"💡 **Investigate the trade-off between `{c['col_a']}` and `{c['col_b']}`** — "
+                        f"a {c['strength']} negative correlation may signal a tension to manage.")
+
+    if not recs:
+        recs.append("💡 **Continue monitoring** — no critical issues detected. "
+                    "Consider setting up period-over-period alerts for key metrics.")
+
+    return recs
+
+
+def _build_followup_questions(df: pd.DataFrame) -> list[str]:
+    """Generate smart follow-up questions based on dataset shape."""
+    questions = []
+    num_cols = _numeric_cols(df)
+    cat_cols = _text_cols(df)
+    date_col = _date_cols(df)
+
+    if date_col and num_cols:
+        questions.append(f"What is the {num_cols[0]} trend over time?")
+
+    if cat_cols and num_cols:
+        questions.append(f"Which {cat_cols[0]} generates the most {num_cols[0]}?")
+
+    if len(num_cols) >= 2:
+        questions.append(f"Is there a relationship between {num_cols[0]} and {num_cols[1]}?")
+
+    cvr = _cost_vs_revenue_check(df)
+    if cvr:
+        questions.append("Why are costs growing relative to revenue?")
+        questions.append("What is driving profit margin changes?")
+
+    concentrations = _detect_category_concentration(df)
+    if concentrations:
+        c = concentrations[0]
+        questions.append(f"What factors drive {c['top_value']}'s dominance in {c['metric_col']}?")
+
+    low = _detect_low_performers(df)
+    if low:
+        questions.append(f"Why is {low[0]['name']} underperforming?")
+
+    if len(num_cols) > 1:
+        questions.append("Run a cluster segmentation on this dataset")
+
+    questions.append("Show me the top 5 performing records")
+
+    return questions[:6]
+
+
+def _quick_stats_snapshot(df: pd.DataFrame) -> str:
+    cols = _numeric_cols(df)
+    if not cols:
+        return "There are no numeric columns in this dataset to crunch numbers on."
+    lines = ["Here's a quick peek at the numbers:\n"]
+    for col in cols[:3]:
+        mean = df[col].mean()
+        low  = df[col].min()
+        high = df[col].max()
+        lines.append(
+            f"- **{col}** averages **{_format_number(mean)}**, "
+            f"ranging from {_format_number(low)} to {_format_number(high)}."
+        )
+    return "\n".join(lines)
 
 
 def _is_display_column_intent(question: str) -> bool:
@@ -129,44 +440,82 @@ def _extract_row_number(question: str) -> Optional[int]:
 
 
 def _extract_top_n(question: str, default: int = 5) -> int:
-    """Pull 'top N' or 'bottom N' count from a question."""
     match = re.search(r"\b(top|bottom|first|last)\s+(\d+)\b", question)
     return int(match.group(2)) if match else default
-
-
-# ─────────────────────────────────────────────
-# Knowledge Context Integration
-# ─────────────────────────────────────────────
-
-def _enrich_answer_with_context(answer: str, question: str, system_context: str) -> str:
-    """
-    If a learned knowledge context exists and the question seems to ask
-    about a metric that has a known baseline, append a grounding note.
-    This avoids the AI making up numbers while still being informative.
-    """
-    if not system_context:
-        return answer
-
-    # Look for any numeric baseline values in the context that relate to the question
-    # e.g., if context says "total=1,234.00" and question mentions that column
-    baseline_match = re.search(r"total=([0-9,\.]+)", system_context)
-    if baseline_match and any(w in question for w in ["total", "sum", "overall"]):
-        total_val = baseline_match.group(1)
-        answer += f"\n\n> 📚 **Cross-reference:** The learned knowledge base recorded a baseline total of **{total_val}** for this metric."
-
-    return answer
 
 
 # ─────────────────────────────────────────────
 # Intent Handlers
 # ─────────────────────────────────────────────
 
+def _handle_auto_analysis(df: pd.DataFrame, clickable_columns: list, system_context: str = "") -> dict:
+    """
+    Full auto-analysis fired on dataset upload or explicit overview request.
+    Returns structured insights, recommendations, and follow-up questions.
+    """
+    rows     = len(df)
+    cols     = len(df.columns)
+    num_cols = _numeric_cols(df)
+    cat_cols = _text_cols(df)
+    dt_cols  = _date_cols(df)
+    null_pct = (df.isnull().sum().sum() / df.size * 100) if df.size else 0
+
+    # Build all intelligence layers
+    insights       = _build_auto_insights(df)
+    recommendations = _build_recommendations(df, insights)
+    follow_ups     = _build_followup_questions(df)
+
+    # Dataset profile header
+    col_list = ", ".join(f"`{c}`" for c in df.columns[:8])
+    more     = f" _(+{len(df.columns) - 8} more)_" if len(df.columns) > 8 else ""
+
+    answer = (
+        f"## 📊 Stratify Analysis Report\n\n"
+        f"**{rows:,} rows · {cols} columns · "
+        f"{len(num_cols)} numeric · {len(cat_cols)} categorical"
+        f"{f' · {len(dt_cols)} date' if dt_cols else ''}**\n\n"
+        f"**Columns:** {col_list}{more}\n"
+    )
+
+    if null_pct > 0:
+        quality_note = f"⚠️ {null_pct:.1f}% missing data" if null_pct > 5 else f"✅ {null_pct:.1f}% missing (clean)"
+        answer += f"**Data quality:** {quality_note}\n"
+
+    # Key Insights section
+    answer += "\n---\n\n### 🔍 Key Insights\n\n"
+    for insight in insights:
+        answer += f"{insight}\n\n"
+
+    # Recommendations section
+    answer += "---\n\n### 🎯 Recommendations\n\n"
+    for rec in recommendations:
+        answer += f"{rec}\n\n"
+
+    if system_context and "dataset(s)" in system_context:
+        answer += "\n> 📚 **Knowledge base active** — cross-referencing prior dataset learnings.\n"
+
+    return {
+        "type":             "auto_analysis",
+        "answer":           answer,
+        "insights":         insights,
+        "recommendations":  recommendations,
+        "follow_up_questions": follow_ups,
+        "columns":          clickable_columns,
+        "suggestions":      follow_ups[:4],
+    }
+
+
+def _handle_overview(df: pd.DataFrame, clickable_columns: list, system_context: str = "") -> dict:
+    # For explicit overview requests, run the full auto-analysis
+    return _handle_auto_analysis(df, clickable_columns, system_context)
+
+
 def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
     num_cols = _numeric_cols(df)
     if len(num_cols) < 2:
         return {
             "type": "text",
-            "answer": "Clustering requires at least two numeric features to group patterns together.",
+            "answer": "Clustering requires at least two numeric features.",
             "columns": clickable_columns,
             "suggestions": _suggestion_chips(),
         }
@@ -185,7 +534,6 @@ def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns
     scaler      = StandardScaler()
     scaled_data = scaler.fit_transform(working_df)
 
-    # Respect an explicit cluster count; otherwise find the best k via silhouette
     cluster_match = re.search(r"(\d+)\s*cluster", question)
     if cluster_match:
         num_clusters = min(max(int(cluster_match.group(1)), 2), 6)
@@ -199,23 +547,31 @@ def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns
                 best_score, best_k = score, k
         num_clusters = best_k
 
-    # Single fit with the chosen k
     kmeans = KMeans(n_clusters=num_clusters, random_state=42, n_init="auto")
     working_df = working_df.copy()
     working_df["cluster_id"] = kmeans.fit_predict(scaled_data)
 
     counts = working_df["cluster_id"].value_counts()
-    cluster_summary_lines = [
-        f"| **Cluster {i}** | {counts.get(i, 0):,} rows |"
-        for i in range(num_clusters)
-    ]
+
+    # Characterise each cluster
+    cluster_rows = []
+    for i in range(num_clusters):
+        cluster_data = working_df[working_df["cluster_id"] == i]
+        means        = cluster_data[features].mean()
+        dominant     = means.idxmax()
+        cluster_rows.append(
+            f"| **Segment {i + 1}** | {counts.get(i, 0):,} | "
+            f"High `{dominant}` ({_format_number(means[dominant])}) |"
+        )
 
     answer = (
-        f"### 🧬 K-Means Clustering\n\n"
-        f"Grouped your rows into **{num_clusters} segments** across: "
+        f"### 🧬 K-Means Segmentation — {num_clusters} Segments\n\n"
+        f"Clustered **{len(working_df):,} rows** across: "
         f"{', '.join(f'`{f}`' for f in features)}.\n\n"
-        f"| Segment | Size |\n|---|---|\n"
-        + "\n".join(cluster_summary_lines)
+        f"| Segment | Size | Characteristic |\n|---|---|---|\n"
+        + "\n".join(cluster_rows)
+        + f"\n\n**Recommendation:** Use these segments to personalise strategy — "
+        f"high-value segments may warrant more investment; low-value ones may need intervention."
     )
 
     return {
@@ -224,45 +580,12 @@ def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns
         "cluster_assignments": working_df["cluster_id"].to_dict(),
         "answer": answer,
         "columns": clickable_columns,
+        "follow_up_questions": [
+            f"What are the characteristics of each cluster?",
+            f"Which cluster has the highest {_numeric_cols(df)[0] if _numeric_cols(df) else 'value'}?",
+            "Show me a chart of cluster distribution",
+        ],
         "suggestions": _suggestion_chips(),
-    }
-
-
-def _handle_overview(df: pd.DataFrame, clickable_columns: list, system_context: str = "") -> dict:
-    rows     = len(df)
-    cols     = len(df.columns)
-    num_cols = _numeric_cols(df)
-    cat_cols = _text_cols(df)
-    null_pct = (df.isnull().sum().sum() / df.size * 100) if df.size else 0
-    col_list = ", ".join(f"`{c}`" for c in df.columns[:8])
-    more     = f" and {len(df.columns) - 8} more" if len(df.columns) > 8 else ""
-
-    size_comment = "That's a solid dataset." if rows > 500 else "A compact, focused dataset."
-    answer = (
-        f"### Dataset Overview\n\n"
-        f"You've got **{rows:,} rows** and **{cols} columns** to work with. "
-        f"{size_comment}\n\n"
-        f"**Columns:** {col_list}{more}\n\n"
-        f"| | Count |\n|---|---|\n"
-        f"| Numeric columns | {len(num_cols)} |\n"
-        f"| Categorical columns | {len(cat_cols)} |\n"
-        f"| Missing values | {df.isnull().sum().sum():,} ({null_pct:.1f}% of cells) |\n\n"
-    )
-
-    if null_pct > 10:
-        answer += f"> ⚠️ **Heads up:** {null_pct:.1f}% of your data is missing. Worth investigating before drawing conclusions.\n"
-    elif null_pct == 0:
-        answer += "✅ No missing values — clean dataset!\n"
-
-    # If the knowledge store has multi-dataset context, surface it
-    if system_context and "dataset(s)" in system_context:
-        answer += "\n> 📚 **Knowledge base active** — I have learned context from prior imports to help ground my answers.\n"
-
-    return {
-        "type": "text",
-        "answer": answer,
-        "columns": clickable_columns,
-        "suggestions": _suggestion_chips(exclude=["Give me a dataset overview"]),
     }
 
 
@@ -271,9 +594,9 @@ def _handle_metrics(df: pd.DataFrame, clickable_columns: list) -> dict:
 
     if numeric_df.empty:
         return {
-            "type": "text",
-            "answer": "There aren't any numeric columns in this dataset, so there's nothing to calculate metrics on.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "There aren't any numeric columns in this dataset.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -289,18 +612,29 @@ def _handle_metrics(df: pd.DataFrame, clickable_columns: list) -> dict:
             f"| {_format_number(mn)} → {_format_number(mx)} | {_format_number(std)} |"
         )
 
+    # Add a quick interpretation
+    interpretation = ""
+    cvr = _cost_vs_revenue_check(df)
+    if cvr:
+        interpretation = (
+            f"\n\n**Margin snapshot:** Revenue {_format_number(cvr['revenue'])} · "
+            f"Cost {_format_number(cvr['cost'])} · "
+            f"Margin **{cvr['margin']}%** {'⚠️ at risk' if cvr['risk'] else '✅'}."
+        )
+
     answer = (
-        "### Key Metrics\n\n"
-        "Statistical breakdown across all numeric columns:\n\n"
+        "### 📐 Key Metrics\n\n"
         "| Column | Mean | Median | Range | Std Dev |\n"
         "|---|---|---|---|---|\n"
         + "\n".join(rows)
+        + interpretation
     )
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
+        "follow_up_questions": _build_followup_questions(df)[:3],
         "suggestions": _suggestion_chips(exclude=["Calculate key metrics"]),
     }
 
@@ -308,60 +642,62 @@ def _handle_metrics(df: pd.DataFrame, clickable_columns: list) -> dict:
 def _handle_trends(df: pd.DataFrame, clickable_columns: list) -> dict:
     null_total = int(df.isnull().sum().sum())
     outliers   = _detect_outliers(df)
+    trends     = _detect_mom_trend(df)
+
+    answer = "### 📈 Trends & Anomaly Report\n\n"
+
+    if trends:
+        answer += "**Period-over-Period Changes:**\n\n"
+        for t in trends[:3]:
+            emoji = "📈" if t["direction"] == "up" else "📉"
+            sign  = "+" if t["pct_change"] > 0 else ""
+            answer += (
+                f"- {emoji} `{t['column']}`: **{sign}{t['pct_change']}%** "
+                f"({_format_number(t['previous'])} → {_format_number(t['current'])})\n"
+            )
+        answer += "\n"
 
     if outliers:
-        table_rows = "\n".join(
-            f"| `{o['column']}` | {o['count']} rows | "
-            f"{_format_number(o['lower'])} to {_format_number(o['upper'])} |"
-            for o in outliers
-        )
-        answer = (
-            f"### Trends & Outliers\n\n"
-            f"IQR scan results across your numeric columns:\n\n"
-            f"| Column | Outlier Rows | Expected Range |\n"
-            f"|---|---|---|\n"
-            f"{table_rows}\n\n"
-        )
-        if null_total:
-            answer += f"Also: **{null_total:,} missing values** found across the dataset.\n"
-        answer += (
-            "\n> These outliers might be data entry errors, genuinely extreme cases, "
-            "or natural variation — worth a closer look!"
-        )
+        answer += "**Outliers Detected (IQR Method):**\n\n"
+        answer += "| Column | Outlier Rows | Expected Range |\n|---|---|---|\n"
+        for o in outliers:
+            answer += (
+                f"| `{o['column']}` | {o['count']} rows | "
+                f"{_format_number(o['lower'])} – {_format_number(o['upper'])} |\n"
+            )
+        answer += "\n> Investigate whether outliers are data errors or genuine business events.\n"
     else:
-        answer = (
-            "### Trends & Outliers\n\n"
-            "Good news — your data looks clean! "
-            f"No statistical outliers flagged using the IQR method"
-            f"{f', though there are **{null_total:,} missing values** to be aware of' if null_total else ''}.\n\n"
-            "Distribution across numeric columns appears normal."
-        )
+        answer += "✅ **No statistical outliers detected** across numeric columns.\n"
+
+    if null_total:
+        answer += f"\n⚠️ **{null_total:,} missing values** found — may affect trend accuracy.\n"
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
+        "follow_up_questions": [
+            "What is causing these outliers?",
+            "Show me the top 5 records by value",
+            "Run a cluster analysis",
+        ],
         "suggestions": _suggestion_chips(exclude=["Find trends and outliers"]),
     }
 
 
 def _handle_show_column(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
     col = _find_column(df, question)
-
     if not col:
         return {
-            "type": "text",
-            "answer": (
-                "I couldn't tell which column you wanted. "
-                "Try 'show column Sales' or click a column chip below."
-            ),
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "I couldn't tell which column you wanted. Try 'show column Sales' or click a chip below.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
-    series  = df[col].reset_index(drop=True)
-    total   = len(series)
-    missing = int(series.isnull().sum())
+    series   = df[col].reset_index(drop=True)
+    total    = len(series)
+    missing  = int(series.isnull().sum())
     MAX_ROWS = 100
 
     table_rows = "\n".join(
@@ -383,9 +719,9 @@ def _handle_show_column(df: pd.DataFrame, question: str, clickable_columns: list
     )
 
     return {
-        "type": "column_display",
-        "column": col,
-        "answer": answer,
+        "type":    "column_display",
+        "column":  col,
+        "answer":  answer,
         "columns": clickable_columns,
         "suggestions": _suggestion_chips(),
     }
@@ -397,20 +733,17 @@ def _handle_show_row(df: pd.DataFrame, question: str, clickable_columns: list) -
 
     if row_number is None:
         return {
-            "type": "text",
-            "answer": "I need a row number. Try 'show row 3' or 'display row 0'.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "I need a row number. Try 'show row 3' or 'display row 0'.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
     if row_number < 0 or row_number >= total_rows:
         return {
-            "type": "text",
-            "answer": (
-                f"Row **{row_number}** doesn't exist — this dataset has "
-                f"**{total_rows:,} rows** (index 0 to {total_rows - 1})."
-            ),
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      f"Row **{row_number}** doesn't exist — this dataset has **{total_rows:,} rows** (0 to {total_rows - 1}).",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -428,41 +761,34 @@ def _handle_show_row(df: pd.DataFrame, question: str, clickable_columns: list) -
     )
 
     return {
-        "type": "row_display",
+        "type":      "row_display",
         "row_index": row_number,
-        "answer": answer,
-        "columns": clickable_columns,
+        "answer":    answer,
+        "columns":   clickable_columns,
         "suggestions": _suggestion_chips(),
     }
 
 
 def _handle_aggregation(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
-    """
-    Handle sum, total, count, max, min questions.
-    Examples: 'total sales', 'sum of revenue', 'count rows', 'max profit'
-    """
     num_cols = _numeric_cols(df)
 
-    # Count / row questions
     if any(w in question for w in ["how many rows", "row count", "count rows", "number of rows", "how many records"]):
         return {
-            "type": "text",
-            "answer": f"This dataset has **{len(df):,} rows** and **{len(df.columns)} columns**.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      f"This dataset has **{len(df):,} rows** and **{len(df.columns)} columns**.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
     col = _find_column(df, question)
-
     if not col or col not in num_cols:
-        # Try to find any numeric column if none matched specifically
         col = num_cols[0] if num_cols else None
 
     if not col:
         return {
-            "type": "text",
-            "answer": "I couldn't find a numeric column to aggregate. Try mentioning the column name explicitly.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "I couldn't find a numeric column to aggregate. Mention the column name explicitly.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -472,17 +798,16 @@ def _handle_aggregation(df: pd.DataFrame, question: str, clickable_columns: list
     minimum = series.min()
     mean    = series.mean()
 
-    # Determine which aggregation was asked for
     if any(w in question for w in ["sum", "total", "overall", "combined", "aggregate"]):
-        primary = f"The total sum of **{col}** is **{_format_number(total)}**."
+        primary = f"The total **{col}** is **{_format_number(total)}**."
     elif any(w in question for w in ["max", "maximum", "highest", "largest", "biggest", "peak", "top"]):
-        primary = f"The maximum value in **{col}** is **{_format_number(maximum)}**."
+        primary = f"The maximum **{col}** is **{_format_number(maximum)}**."
     elif any(w in question for w in ["min", "minimum", "lowest", "smallest", "bottom"]):
-        primary = f"The minimum value in **{col}** is **{_format_number(minimum)}**."
+        primary = f"The minimum **{col}** is **{_format_number(minimum)}**."
     elif any(w in question for w in ["average", "mean", "avg"]):
-        primary = f"The average of **{col}** is **{_format_number(mean)}**."
+        primary = f"The average **{col}** is **{_format_number(mean)}**."
     else:
-        primary = f"For **{col}**: total is **{_format_number(total)}**, average is **{_format_number(mean)}**."
+        primary = f"**{col}** totals **{_format_number(total)}** with an average of **{_format_number(mean)}**."
 
     answer = (
         f"### Aggregation: `{col}`\n\n"
@@ -495,17 +820,19 @@ def _handle_aggregation(df: pd.DataFrame, question: str, clickable_columns: list
     )
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
+        "follow_up_questions": [
+            f"Which {_text_cols(df)[0] if _text_cols(df) else 'category'} has the highest {col}?",
+            f"What is the trend in {col} over time?",
+            f"Show me the top 5 by {col}",
+        ],
         "suggestions": _suggestion_chips(),
     }
 
 
 def _handle_top_n(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
-    """
-    Handle 'top 5 by sales', 'bottom 10 by profit', etc.
-    """
     n         = _extract_top_n(question)
     is_bottom = any(w in question for w in ["bottom", "lowest", "worst", "last", "minimum"])
     num_cols  = _numeric_cols(df)
@@ -516,14 +843,14 @@ def _handle_top_n(df: pd.DataFrame, question: str, clickable_columns: list) -> d
 
     if not col:
         return {
-            "type": "text",
-            "answer": "I need a numeric column to rank by. Mention a column name like 'top 5 by Sales'.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "I need a numeric column to rank by. Try 'top 5 by Sales'.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
-    ranked  = df.nsmallest(n, col) if is_bottom else df.nlargest(n, col)
-    cat_col = next((c for c in _text_cols(df)), None)
+    ranked    = df.nsmallest(n, col) if is_bottom else df.nlargest(n, col)
+    cat_col   = next((c for c in _text_cols(df)), None)
     direction = "Bottom" if is_bottom else "Top"
 
     if cat_col:
@@ -548,34 +875,34 @@ def _handle_top_n(df: pd.DataFrame, question: str, clickable_columns: list) -> d
         )
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
+        "follow_up_questions": [
+            f"Why is the top performer leading?",
+            f"Compare all {cat_col or col} performance",
+            "Show me a bar chart of this",
+        ],
         "suggestions": _suggestion_chips(),
     }
 
 
 def _handle_comparison(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
-    """
-    Handle 'compare X vs Y', 'which region has the highest profit', etc.
-    """
     num_cols = _numeric_cols(df)
     cat_cols = _text_cols(df)
 
     if not num_cols or not cat_cols:
         return {
-            "type": "text",
-            "answer": "Comparison requires at least one category column and one numeric column.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "Comparison requires at least one category and one numeric column.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
-    # Find the metric column from the question, fall back to first numeric
     metric_col = _find_column(df, question)
     if not metric_col or metric_col not in num_cols:
         metric_col = num_cols[0]
 
-    # Find the grouping column from the question, fall back to first categorical
     group_col = None
     for cat in cat_cols:
         if cat.lower() in question:
@@ -592,34 +919,43 @@ def _handle_comparison(df: pd.DataFrame, question: str, clickable_columns: list)
         .reset_index()
     )
 
-    rows = "\n".join(
-        f"| {row[group_col]} | {_format_number(row[metric_col])} |"
-        for _, row in grouped.iterrows()
-    )
+    total    = grouped[metric_col].sum()
+    rows_out = []
+    for _, row in grouped.iterrows():
+        pct = (row[metric_col] / total * 100) if total else 0
+        rows_out.append(
+            f"| {row[group_col]} | {_format_number(row[metric_col])} | {pct:.1f}% |"
+        )
 
     winner = grouped.iloc[0]
+    loser  = grouped.iloc[-1]
+    gap    = float(winner[metric_col]) - float(loser[metric_col])
+
     answer = (
         f"### Comparison: `{metric_col}` by `{group_col}`\n\n"
-        f"**{winner[group_col]}** leads with **{_format_number(winner[metric_col])}**.\n\n"
-        f"| {group_col} | {metric_col} |\n|---|---|\n"
-        f"{rows}"
+        f"**{winner[group_col]}** leads with **{_format_number(winner[metric_col])}**, "
+        f"while **{loser[group_col]}** trails at **{_format_number(loser[metric_col])}** "
+        f"— a gap of **{_format_number(gap)}**.\n\n"
+        f"| {group_col} | {metric_col} | Share |\n|---|---|---|\n"
+        + "\n".join(rows_out)
     )
 
     return {
-        "type": "action",
+        "type":       "action",
         "action_type": "RENDER_CHART",
         "chart_config": {"type": "bar", "x_axis_field": group_col, "y_axis_field": metric_col},
-        "answer": answer,
-        "columns": clickable_columns,
+        "answer":     answer,
+        "columns":    clickable_columns,
+        "follow_up_questions": [
+            f"Why is {winner[group_col]} performing best?",
+            f"What can {loser[group_col]} do to improve?",
+            f"Show {metric_col} trend over time",
+        ],
         "suggestions": _suggestion_chips(),
     }
 
 
 def _handle_filter(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
-    """
-    Handle 'filter by region = North', 'show rows where status is active', etc.
-    """
-    # Look for patterns like "where X is Y" or "filter by X = Y"
     match = re.search(
         r"\b(?:where|filter by|filter|with)\b\s+(\w[\w\s]*?)\s+(?:is|=|equals|==)\s+[\"']?(\w[\w\s]*?)[\"']?(?:\s|$)",
         question
@@ -627,38 +963,37 @@ def _handle_filter(df: pd.DataFrame, question: str, clickable_columns: list) -> 
 
     if not match:
         return {
-            "type": "text",
+            "type":  "text",
             "answer": (
-                "I couldn't parse a filter condition. Try something like:\n"
+                "I couldn't parse a filter condition. Try:\n"
                 "- *'filter by Region = North'*\n"
                 "- *'show rows where Status is Active'*"
             ),
-            "columns": clickable_columns,
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
     filter_col_hint = match.group(1).strip()
     filter_val      = match.group(2).strip()
+    col             = _find_column(df, filter_col_hint)
 
-    col = _find_column(df, filter_col_hint)
     if not col:
         return {
-            "type": "text",
-            "answer": f"I couldn't find a column matching **'{filter_col_hint}'** in your dataset.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      f"I couldn't find a column matching **'{filter_col_hint}'**.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
-    # Case-insensitive filter
-    mask       = df[col].astype(str).str.lower() == filter_val.lower()
-    filtered   = df[mask]
+    mask         = df[col].astype(str).str.lower() == filter_val.lower()
+    filtered     = df[mask]
     result_count = len(filtered)
 
     if result_count == 0:
         return {
-            "type": "text",
-            "answer": f"No rows found where **{col}** = **'{filter_val}'**.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      f"No rows found where **{col}** = **'{filter_val}'**.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -669,7 +1004,6 @@ def _handle_filter(df: pd.DataFrame, question: str, clickable_columns: list) -> 
         "| " + " | ".join(str(v) if not pd.isna(v) else "" for v in row) + " |"
         for _, row in preview.iterrows()
     )
-
     truncation = f"\n\n> Showing first 10 of **{result_count:,}** matching rows." if result_count > 10 else ""
 
     answer = (
@@ -680,8 +1014,8 @@ def _handle_filter(df: pd.DataFrame, question: str, clickable_columns: list) -> 
     )
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
         "suggestions": _suggestion_chips(),
     }
@@ -692,12 +1026,9 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
 
     if not col:
         return {
-            "type": "text",
-            "answer": (
-                "I couldn't figure out which column you meant. "
-                "Try clicking a column chip below or mention the column name explicitly."
-            ),
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "I couldn't figure out which column you meant. Click a chip below or mention the column name.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -715,8 +1046,8 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
 
         answer = (
             f"### Column Analysis: `{col}`\n\n"
-            f"**Numeric column** — {total:,} entries "
-            f"({'no missing values' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%)'}).\n\n"
+            f"**Numeric** · {total:,} entries · "
+            f"{'no missing values' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%)'}\n\n"
             f"| Stat | Value |\n|---|---|\n"
             f"| Mean | {_format_number(mean)} |\n"
             f"| Median | {_format_number(med)} |\n"
@@ -728,8 +1059,8 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
         if abs(mean - med) > std * 0.5:
             direction = "higher" if mean > med else "lower"
             answer += (
-                f"\n> The mean is notably {direction} than the median — "
-                "suggests skewed data, possibly driven by a few extreme values."
+                f"\n> ⚠️ Mean is notably {direction} than median — "
+                "suggests skewed data or outliers pulling the average."
             )
 
         if any(w in question for w in ["highest", "top", "peak", "maximum", "best"]):
@@ -747,16 +1078,16 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
                 answer += f"- {row.get(label_col, '—')}: **{_format_number(row[col])}**\n"
 
     else:
-        unique   = series.nunique()
-        modes    = series.mode()
-        top_val  = modes[0] if not modes.empty else "N/A"
+        unique  = series.nunique()
+        modes   = series.mode()
+        top_val = modes[0] if not modes.empty else "N/A"
         top_freq = int((series == top_val).sum()) if top_val != "N/A" else 0
         top_pct  = (top_freq / total * 100) if total else 0
 
         answer = (
             f"### Column Analysis: `{col}`\n\n"
-            f"**Categorical column** — {total:,} entries "
-            f"({'no missing values' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%)'}).\n\n"
+            f"**Categorical** · {total:,} entries · "
+            f"{'no missing values' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%)'}\n\n"
             f"- **{unique}** unique values\n"
             f"- Most common: **\"{top_val}\"** — {top_freq:,} times ({top_pct:.1f}%)\n"
         )
@@ -769,9 +1100,10 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
                 answer += f"- `{val}`: {cnt:,} ({cnt/total*100:.1f}%)  {bar}\n"
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
+        "follow_up_questions": _build_followup_questions(df)[:3],
         "suggestions": _suggestion_chips(),
     }
 
@@ -782,12 +1114,9 @@ def _handle_chart(df: pd.DataFrame, question: str, clickable_columns: list) -> d
 
     if not num or not cat:
         return {
-            "type": "text",
-            "answer": (
-                "To generate a chart I need at least one text column (X-axis) "
-                "and one numeric column (Y-axis)."
-            ),
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "To generate a chart I need at least one text column (X) and one numeric column (Y).",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -802,15 +1131,18 @@ def _handle_chart(df: pd.DataFrame, question: str, clickable_columns: list) -> d
     )
 
     return {
-        "type": "action",
+        "type":        "action",
         "action_type": "RENDER_CHART",
         "chart_config": {"type": chart_type, "x_axis_field": x, "y_axis_field": y},
-        "answer": (
+        "answer":      (
             f"### Chart Ready\n\n"
-            f"Plotting **{y}** by **{x}** as a **{chart_type} chart**. "
-            f"The visualization has been pushed to your dashboard."
+            f"Plotting **{y}** by **{x}** as a **{chart_type} chart**."
         ),
-        "columns": clickable_columns,
+        "columns":     clickable_columns,
+        "follow_up_questions": [
+            f"Compare {y} across all {cat[0]} values",
+            f"What is driving the highest {y}?",
+        ],
         "suggestions": _suggestion_chips(exclude=["Show me a chart"]),
     }
 
@@ -819,9 +1151,9 @@ def _handle_linear_regression(df: pd.DataFrame, question: str, clickable_columns
     num_cols = _numeric_cols(df)
     if len(num_cols) < 2:
         return {
-            "type": "text",
-            "answer": "Linear regression requires at least **two numeric columns**.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "Linear regression requires at least **two numeric columns**.",
+            "columns":     clickable_columns,
             "suggestions": _suggestion_chips(),
         }
 
@@ -832,9 +1164,9 @@ def _handle_linear_regression(df: pd.DataFrame, question: str, clickable_columns
     clean_df = df[[x_col, y_col]].dropna()
     if len(clean_df) < 3:
         return {
-            "type": "text",
-            "answer": "Not enough data points to calculate a trendline.",
-            "columns": clickable_columns,
+            "type":        "text",
+            "answer":      "Not enough data points to calculate a trendline.",
+            "columns":     clickable_columns,
             "suggestions": [],
         }
 
@@ -846,16 +1178,18 @@ def _handle_linear_regression(df: pd.DataFrame, question: str, clickable_columns
     slope     = model.coef_[0]
     intercept = model.intercept_
     r_squared = model.score(X, y)
+    fit       = "strong" if r_squared > 0.7 else "moderate" if r_squared > 0.4 else "weak"
 
     answer = (
         f"### 📈 Linear Regression: `{y_col}` ~ `{x_col}`\n\n"
         f"- **Equation:** `{y_col} = ({_format_number(slope)} × {x_col}) + {_format_number(intercept)}`\n"
-        f"- **R²:** `{r_squared:.4f}` — explains **{r_squared*100:.1f}%** of the variance\n\n"
+        f"- **R²:** `{r_squared:.4f}` — {fit} fit, explains **{r_squared*100:.1f}%** of variance\n\n"
+        f"**Interpretation:** {'`' + x_col + '` is a reliable predictor of `' + y_col + '`' if r_squared > 0.6 else 'The relationship exists but other factors also influence `' + y_col + '`'}.\n\n"
         f"> Scatter plot with trendline pushed to your dashboard."
     )
 
     return {
-        "type": "action",
+        "type":        "action",
         "action_type": "RENDER_REGRESSION_CHART",
         "chart_config": {
             "type":         "scatter_with_line",
@@ -864,8 +1198,12 @@ def _handle_linear_regression(df: pd.DataFrame, question: str, clickable_columns
             "slope":        float(slope),
             "intercept":    float(intercept),
         },
-        "answer": answer,
+        "answer":  answer,
         "columns": clickable_columns,
+        "follow_up_questions": [
+            f"What other factors influence {y_col}?",
+            "Run a cluster segmentation",
+        ],
         "suggestions": _suggestion_chips(),
     }
 
@@ -873,14 +1211,14 @@ def _handle_linear_regression(df: pd.DataFrame, question: str, clickable_columns
 def _handle_meta_thinking(df: pd.DataFrame, clickable_columns: list) -> dict:
     if df.empty:
         return {
-            "type": "text",
-            "answer": (
-                "### 🧠 How I Think\n\n"
-                "I use Python (`pandas` + `scikit-learn`) to run intent parsing, "
-                "outlier detection, regression, and clustering on your data.\n\n"
-                "⚠️ Upload an Excel or CSV file to see this in action."
+            "type":        "text",
+            "answer":      (
+                "### 🧠 How Stratify AI Thinks\n\n"
+                "I use Python (`pandas` + `scikit-learn`) for intent parsing, "
+                "outlier detection, regression, clustering, and business insight generation.\n\n"
+                "Upload a dataset to see this in action."
             ),
-            "columns": [],
+            "columns":     [],
             "suggestions": _suggestion_chips(),
         }
 
@@ -891,26 +1229,19 @@ def _handle_meta_thinking(df: pd.DataFrame, clickable_columns: list) -> dict:
     null_count   = int(df.isnull().sum().sum())
     completeness = (df.notnull().sum().sum() / df.size * 100) if df.size else 0
 
-    anomaly_text = (
-        f"Flagged anomalies in **{len(outliers)} column(s)** via IQR: $$IQR = Q_3 - Q_1$$"
-        if outliers else
-        "No mathematical outliers found after IQR boundary scan."
-    )
-
     answer = (
-        f"### 🧠 Live Analysis: `{rows:,} rows` × `{cols} columns`\n\n"
-        f"1. **Structural Scan:** {len(num_cols)} numeric + {len(_text_cols(df))} categorical columns detected.\n\n"
+        f"### 🧠 Live Analysis Pipeline\n\n"
+        f"1. **Structural Scan:** {len(num_cols)} numeric + {len(_text_cols(df))} categorical columns.\n\n"
         f"2. **Data Quality:** {completeness:.1f}% complete ({null_count:,} empty cells).\n\n"
-        f"3. **Anomaly Check:** {anomaly_text}\n\n"
-        f"---\n\n"
-        f"**Try next:**\n"
-        f"- *'Run a cluster analysis'* — K-Means segmentation\n"
-        f"- *'Show me a trendline'* — Linear regression: $y = mx + b$"
+        f"3. **Anomaly Check:** {'Flagged in ' + str(len(outliers)) + ' column(s) via IQR' if outliers else 'No outliers found'}.\n\n"
+        f"4. **Correlation Engine:** Scanning for cross-column relationships.\n\n"
+        f"5. **Business Intelligence:** Generating insights, recommendations, and follow-ups.\n\n"
+        f"---\n**Try:** *'Run a cluster analysis'* or *'Find trends and outliers'*"
     )
 
     return {
-        "type": "text",
-        "answer": answer,
+        "type":    "text",
+        "answer":  answer,
         "columns": clickable_columns,
         "suggestions": ["Find trends and outliers", "Calculate key metrics", "Run a cluster segment"],
     }
@@ -921,187 +1252,164 @@ def _handle_meta_thinking(df: pd.DataFrame, clickable_columns: list) -> dict:
 # ─────────────────────────────────────────────
 
 def process_ai_query(payload: dict) -> dict:
-    """
-    Route a natural-language question to the right analytics handler.
-    Accepts an optional 'system_context' key from the knowledge learning layer.
-    """
     try:
         raw_question   = payload.get("question", "").strip()
         question       = raw_question.lower()
-        system_context = payload.get("system_context", "")  # injected by /ai-query in main.py
+        system_context = payload.get("system_context", "")
+        is_auto        = payload.get("auto_analyze", False)
 
-        # Pull data — supports two payload shapes
         dashboard = payload.get("dashboard", {})
         raw_data  = dashboard.get("data") or payload.get("dashboard_meta", {}).get("data", [])
         df        = pd.DataFrame(raw_data) if raw_data else pd.DataFrame()
         clickable = list(df.columns) if not df.empty else []
         base_chips = _suggestion_chips()
 
+        # ── Auto-analysis on upload ───────────────────────────────────────────
+        if is_auto and not df.empty:
+            return _handle_auto_analysis(df, clickable, system_context)
+
         # ── Validation ────────────────────────────────────────────────────────
         if not raw_question or len(question) <= 1 or question.isnumeric():
             return {
-                "type": "text",
-                "answer": (
-                    "That message was a little too short. "
-                    "Try 'give me an overview' or tap a suggestion below."
-                ),
-                "columns": clickable,
+                "type":        "text",
+                "answer":      "That message was a little too short. Try 'give me an overview' or tap a suggestion.",
+                "columns":     clickable,
                 "suggestions": base_chips,
             }
 
         # ── Greetings ─────────────────────────────────────────────────────────
-        greetings = {"hi", "hello", "hey", "greetings", "yo", "sup", "howdy"}
-        if question in greetings:
+        if question in {"hi", "hello", "hey", "greetings", "yo", "sup", "howdy"}:
             return {
-                "type": "text",
+                "type":  "text",
                 "answer": (
                     "### Hey there! 👋\n\n"
-                    "I'm your data analytics assistant. Upload a dataset and ask me anything "
-                    "overviews, outliers, metrics, charts, comparisons, filters, and more."
+                    "I'm **Stratify AI** — your business analytics advisor.\n\n"
+                    "Upload a dataset and I'll automatically surface insights, risks, "
+                    "and recommendations. Or ask me anything about your data."
                 ),
-                "columns": clickable,
+                "columns":     clickable,
                 "suggestions": base_chips,
             }
 
-        # ── Help / Identity ───────────────────────────────────────────────────
-        help_triggers = ["help", "what can you do", "capabilities", "who are you"]
-        if any(t in question for t in help_triggers):
+        # ── Help ──────────────────────────────────────────────────────────────
+        if any(t in question for t in ["help", "what can you do", "capabilities", "who are you"]):
             return {
-                "type": "text",
+                "type":  "text",
                 "answer": (
-                    "### What I can help with\n\n"
-                    "- **Overview** — structure, types, missing data\n"
-                    "- **Metrics** — mean, median, range, std dev\n"
-                    "- **Aggregations** — sum, total, max, min of any column\n"
-                    "- **Top / Bottom N** — 'top 5 by Sales', 'bottom 10 by profit'\n"
-                    "- **Comparisons** — 'compare revenue by region'\n"
-                    "- **Filters** — 'show rows where Status is Active'\n"
-                    "- **Outlier detection** — IQR-based anomaly scanning\n"
-                    "- **Column deep-dives** — click any chip or ask by name\n"
-                    "- **Row lookup** — 'show row 3'\n"
-                    "- **Charts** — bar, line, scatter, area, pie\n"
-                    "- **Regression** — linear trendlines\n"
-                    "- **Clustering** — K-Means segmentation\n\n"
+                    "### Stratify AI Capabilities\n\n"
+                    "**🔍 Auto-Analysis** — Upload any dataset and I'll immediately surface:\n"
+                    "- Key insights (trends, anomalies, concentrations, risks)\n"
+                    "- Actionable recommendations\n"
+                    "- Smart follow-up questions\n\n"
+                    "**📊 On-Demand Analytics**\n"
+                    "- Metrics, aggregations, top/bottom N\n"
+                    "- Comparisons, filters, column deep-dives\n"
+                    "- Charts, regression, K-Means clustering\n\n"
+                    "**🎯 Business Intelligence**\n"
+                    "- Margin & cost risk detection\n"
+                    "- Category concentration (Pareto) analysis\n"
+                    "- Period-over-period trend detection\n"
+                    "- Low performer identification\n\n"
                     "Just ask naturally — no commands needed."
                 ),
-                "columns": clickable,
+                "columns":     clickable,
                 "suggestions": base_chips,
             }
 
         # ── Farewells ─────────────────────────────────────────────────────────
-        farewells = {"thanks", "thank you", "cheers", "awesome", "perfect", "great", "cool", "bye", "done"}
-        if question in farewells:
+        if question in {"thanks", "thank you", "cheers", "awesome", "perfect", "great", "cool", "bye", "done"}:
             return {
-                "type": "text",
-                "answer": "Happy to help! Let me know if you want to dig into anything else.",
-                "columns": clickable,
+                "type":        "text",
+                "answer":      "Happy to help! Let me know if you want to dig into anything else.",
+                "columns":     clickable,
                 "suggestions": base_chips,
             }
 
-        # ── Meta-Thinking ─────────────────────────────────────────────────────
-        thinking_triggers = ["how do you think", "explain your logic", "how do you work", "what is your algorithm"]
-        if any(t in question for t in thinking_triggers):
+        # ── Meta ──────────────────────────────────────────────────────────────
+        if any(t in question for t in ["how do you think", "explain your logic", "how do you work"]):
             return _handle_meta_thinking(df, clickable)
 
         # ── Empty dataset guard ───────────────────────────────────────────────
         if df.empty:
             return {
-                "type": "text",
-                "answer": "There's no data loaded yet. Upload a dataset or connect a data source to get started.",
-                "columns": [],
+                "type":        "text",
+                "answer":      "There's no data loaded yet. Upload a dataset to get started.",
+                "columns":     [],
                 "suggestions": base_chips,
             }
 
         # ── Intent Routing ────────────────────────────────────────────────────
 
-        # 1. Row display — before column check to avoid index/column collisions
         if _is_display_row_intent(question):
             return _handle_show_row(df, question, clickable)
 
-        # 2. Column display — raw values for one column
         if _is_display_column_intent(question):
             return _handle_show_column(df, question, clickable)
 
-        # 3. ML: Regression
-        regression_triggers = ["predict", "regression", "forecast", "trendline", "line of best fit"]
-        if any(w in question for w in regression_triggers):
+        if any(w in question for w in ["predict", "regression", "forecast", "trendline", "line of best fit"]):
             return _handle_linear_regression(df, question, clickable)
 
-        # 4. ML: Clustering
-        clustering_triggers = ["cluster", "segment", "group", "kmeans"]
-        if any(w in question for w in clustering_triggers):
+        if any(w in question for w in ["cluster", "segment", "group", "kmeans"]):
             return _handle_kmeans_clustering(df, question, clickable)
 
-        # 5. Comparison — 'compare X vs Y', 'which region has highest...'
-        comparison_triggers = ["compare", "vs", "versus", "by region", "by category", "by type",
-                               "which region", "which category", "which department", "breakdown by",
-                               "group by", "split by"]
-        if any(w in question for w in comparison_triggers):
+        if any(w in question for w in ["compare", "vs", "versus", "by region", "by category", "by type",
+                                        "which region", "which category", "which department",
+                                        "breakdown by", "group by", "split by"]):
             return _handle_comparison(df, question, clickable)
 
-        # 6. Filter — 'where X = Y', 'filter by...'
-        filter_triggers = ["where", "filter", "only show", "show rows where"]
-        if any(w in question for w in filter_triggers):
+        if any(w in question for w in ["where", "filter", "only show", "show rows where"]):
             return _handle_filter(df, question, clickable)
 
-        # 7. Top/Bottom N — 'top 5 by', 'bottom 10'
-        topn_triggers = ["top ", "bottom ", "highest ", "lowest ", "best ", "worst ", "largest ", "smallest "]
-        if any(w in question for w in topn_triggers):
+        if any(w in question for w in ["top ", "bottom ", "highest ", "lowest ",
+                                        "best ", "worst ", "largest ", "smallest "]):
             return _handle_top_n(df, question, clickable)
 
-        # 8. Aggregations — sum, total, count, max, min, average
-        agg_triggers = ["sum", "total", "count", "how many", "maximum", "minimum",
-                        "max ", "min ", "average", "avg "]
-        if any(w in question for w in agg_triggers):
+        if any(w in question for w in ["sum", "total", "count", "how many", "maximum",
+                                        "minimum", "max ", "min ", "average", "avg "]):
             return _handle_aggregation(df, question, clickable)
 
-        # 9. Dataset Overview
-        overview_triggers = ["overview", "summary", "describe", "what's in", "tell me about the data",
-                             "what do i have", "what columns"]
-        if any(w in question for w in overview_triggers):
+        if any(w in question for w in ["overview", "summary", "describe", "what's in",
+                                        "tell me about the data", "what do i have",
+                                        "what columns", "analyze", "analyse", "insights"]):
             return _handle_overview(df, clickable, system_context)
 
-        # 10. Global Metrics
-        metrics_triggers = ["metric", "statistic", "stat ", "std dev", "standard deviation",
-                            "mean", "median", "calculate"]
-        if any(w in question for w in metrics_triggers):
+        if any(w in question for w in ["metric", "statistic", "stat ", "std dev",
+                                        "standard deviation", "mean", "median", "calculate"]):
             return _handle_metrics(df, clickable)
 
-        # 11. Trends & Outliers
-        trends_triggers = ["trend", "anomal", "outlier", "unusual", "spike", "drop", "weird",
-                           "skew", "distribution"]
-        if any(w in question for w in trends_triggers):
+        if any(w in question for w in ["trend", "anomal", "outlier", "unusual", "spike",
+                                        "drop", "weird", "skew", "distribution"]):
             return _handle_trends(df, clickable)
 
-        # 12. Visualizations / Charts
-        chart_triggers = ["chart", "graph", "plot", "visualize", "visualization", "show me a"]
-        if any(w in question for w in chart_triggers):
+        if any(w in question for w in ["chart", "graph", "plot", "visualize",
+                                        "visualization", "show me a"]):
             return _handle_chart(df, question, clickable)
 
-        # 13. Specific column deep-dive (fires last so broader intents win first)
         if "analyze column" in question or "tell me about" in question or _find_column(df, question):
             return _handle_column_analysis(df, question, clickable)
 
         # ── Fallback ──────────────────────────────────────────────────────────
         snapshot = _quick_stats_snapshot(df)
+        follow_ups = _build_followup_questions(df)
         return {
-            "type": "text",
+            "type":  "text",
             "answer": (
                 f"I wasn't sure what you meant by *\"{raw_question}\"*, "
                 f"but here's a quick snapshot:\n\n"
                 f"{snapshot}\n\n"
                 f"Try one of the suggestions below, or ask about a specific column."
             ),
-            "columns": clickable,
-            "suggestions": base_chips,
+            "columns":             clickable,
+            "follow_up_questions": follow_ups[:4],
+            "suggestions":         base_chips,
         }
 
     except Exception as e:
         print(f"[ERROR] process_ai_query failed: {e}")
         traceback.print_exc()
         return {
-            "type": "text",
-            "answer": "Something went wrong on my end. Try rephrasing your question or reloading the dataset.",
-            "columns": [],
+            "type":        "text",
+            "answer":      "Something went wrong on my end. Try rephrasing your question or reloading the dataset.",
+            "columns":     [],
             "suggestions": [],
         }

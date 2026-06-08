@@ -8,6 +8,7 @@ from typing import Optional, Any
 import anyio
 import time
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,7 +24,7 @@ if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
 from python.core.chart_recommender import ChartRecommender
-from python.core.dashboard_generator import DashboardGenerator
+from python.core.dashboard_generator import DashboardTemplateEngine as DashboardGenerator
 from python.core.data_profiler import DataProfiler
 from python.core.engine import Engine
 from python.core.parser import Parser
@@ -34,6 +35,10 @@ load_dotenv()
 
 KNOWLEDGE_STORE_PATH = os.path.join(current_dir, "knowledge_store.json")
 
+
+# ---------------------------------------------------------------------------
+# Knowledge Store
+# ---------------------------------------------------------------------------
 
 def load_knowledge_context() -> dict:
     if not os.path.exists(KNOWLEDGE_STORE_PATH):
@@ -81,7 +86,7 @@ def build_ai_context_block(knowledge: dict) -> str:
         if numeric_profiles:
             lines.append("  - Key statistics:")
             for p in numeric_profiles[:4]:
-                col = p["column"]
+                col   = p["column"]
                 parts = []
                 if p.get("total") is not None: parts.append(f"total={p['total']:,.2f}")
                 if p.get("mean")  is not None: parts.append(f"avg={p['mean']:,.2f}")
@@ -118,34 +123,18 @@ client = OpenAI(
     base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
 )
 
-app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 db_pool: Optional[asyncpg.Pool] = None
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("stratify-speedometer")
 
 
-@app.middleware("http")
-async def terminal_speedometer(request: Request, call_next):
-    start_time = time.perf_counter()
-    response = await call_next(request)
-    ms = (time.perf_counter() - start_time) * 1000
-    emoji = "⚡ [BLAZING]" if ms < 50 else "🚗 [GOOD]" if ms < 200 else "🐢 [LAGGING]"
-    logger.info(f"{emoji} {request.method} {request.url.path} -> Speed: {ms:.2f}ms | Status: {response.status_code}")
-    return response
+# ---------------------------------------------------------------------------
+# Lifespan — single definition, no @app.on_event duplicates
+# ---------------------------------------------------------------------------
 
-
-@app.on_event("startup")
-async def startup_event():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     global db_pool
     print("⏳ Connecting to database...")
     try:
@@ -158,14 +147,41 @@ async def startup_event():
         print(f"❌ DB pool failed: {e}")
         db_pool = None
 
+    yield  # ← app runs here
 
-@app.on_event("shutdown")
-async def shutdown_event():
-    global db_pool
     if db_pool:
         await db_pool.close()
         print("Database connection pool terminated safely.")
 
+
+# ---------------------------------------------------------------------------
+# Single FastAPI instance — created ONCE with lifespan attached
+# ---------------------------------------------------------------------------
+
+app = FastAPI(lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def terminal_speedometer(request: Request, call_next):
+    start_time = time.perf_counter()
+    response   = await call_next(request)
+    ms         = (time.perf_counter() - start_time) * 1000
+    emoji      = "⚡ [BLAZING]" if ms < 50 else "🚗 [GOOD]" if ms < 200 else "🐢 [LAGGING]"
+    logger.info(f"{emoji} {request.method} {request.url.path} -> {ms:.2f}ms | {response.status_code}")
+    return response
+
+
+# ---------------------------------------------------------------------------
+# DataFrame Utilities
+# ---------------------------------------------------------------------------
 
 def clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     df = df.loc[:, ~df.columns.str.contains("^Unnamed")]
@@ -190,8 +206,8 @@ def normalize_y(raw_y: Any) -> str:
         return ""
     return str(raw_y)
 
+
 def sanitize_charts_list(charts: list) -> list:
-    """Ensure every chart in the list has a normalized string format for y."""
     if not isinstance(charts, list):
         return []
     for chart in charts:
@@ -217,7 +233,7 @@ async def process_upload(
     try:
         # 1. READ FILE
         file_path = await ExcelService.save_file(file)
-        df = await anyio.to_thread.run_sync(ExcelService.read_excel, file_path)
+        df        = await anyio.to_thread.run_sync(ExcelService.read_excel, file_path)
 
         # 2. AUTO-TRANSPOSE DETECTOR & HEADER CLEANING
         is_numeric_cols = len(df.columns) > 0 and all(
@@ -226,9 +242,9 @@ async def process_upload(
         )
 
         if is_numeric_cols:
-            df = df.T.reset_index()
+            df          = df.T.reset_index()
             new_headers = df.iloc[0].fillna("unnamed_header").astype(str).str.strip()
-            seen = {}
+            seen        = {}
             unique_headers = []
             for col_name in new_headers:
                 if col_name in seen:
@@ -238,7 +254,7 @@ async def process_upload(
                     seen[col_name] = 0
                     unique_headers.append(col_name)
             df.columns = unique_headers
-            df = df[1:].reset_index(drop=True)
+            df         = df[1:].reset_index(drop=True)
 
         df = df.apply(lambda x: x.str.strip() if x.dtype == "object" else x)
 
@@ -264,27 +280,22 @@ async def process_upload(
                 if "x" not in c or "y" not in c:
                     continue
 
-                # FIX: Always normalize y to a plain string.
-                # The recommender can return y as a list, which crashes chart.y.toLowerCase() on the frontend.
                 c["y"] = normalize_y(c["y"])
 
                 if c.get("type") in ["pie_chart", "donut_chart"]:
-                    # Skip if data already pre-aggregated
-                    if "data" in c and c["data"]:
-                        continue
-                    if "aggregated_data" in c and c["aggregated_data"]:
+                    if ("data" in c and c["data"]) or ("aggregated_data" in c and c["aggregated_data"]):
                         continue
 
                     cat_col = c["x"]
                     num_col = c["y"]
 
                     if cat_col in data_frame.columns and num_col in data_frame.columns:
-                        temp_df = data_frame.copy()
+                        temp_df          = data_frame.copy()
                         temp_df[cat_col] = (
                             temp_df[cat_col].fillna("Uncategorized")
                             .astype(str).str.strip().str.title()
                         )
-                        temp_df = temp_df[temp_df[cat_col] != ""]
+                        temp_df          = temp_df[temp_df[cat_col] != ""]
                         temp_df[num_col] = pd.to_numeric(temp_df[num_col], errors="coerce").fillna(0)
 
                         grouped_df = temp_df.groupby(cat_col, as_index=False)[num_col].sum()
@@ -292,10 +303,10 @@ async def process_upload(
                         grouped_df = grouped_df.sort_values(by=[num_col, cat_col], ascending=[False, True])
 
                         if len(grouped_df) > 6:
-                            top_df   = grouped_df.head(5).copy()
-                            other_df = grouped_df.tail(len(grouped_df) - 5)
+                            top_df    = grouped_df.head(5).copy()
+                            other_df  = grouped_df.tail(len(grouped_df) - 5)
                             other_row = pd.DataFrame([{cat_col: "Other Categories", num_col: other_df[num_col].sum()}])
-                            final_df = pd.concat([top_df, other_row], ignore_index=True)
+                            final_df  = pd.concat([top_df, other_row], ignore_index=True)
                         else:
                             final_df = grouped_df.copy()
 
@@ -414,7 +425,7 @@ async def analyze_dataset(id: int):
                 understanding_md += f"| {col} | {df[col].sum():,.2f} |\n"
 
         trends_md = "\n---\n\n### 📈 Predictive Trends & Recommendations\n\n"
-        skewed = [col for col in numeric_cols if abs(df[col].skew()) > 1]
+        skewed    = [col for col in numeric_cols if abs(df[col].skew()) > 1]
 
         if skewed:
             trends_md += "**Distribution Trends Flagged:**\n"
@@ -447,17 +458,23 @@ def root():
 
 
 @app.post("/upload-strategic")
-async def upload_strategic(file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)):
+async def upload_strategic(
+    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)
+):
     return await process_upload(file, project_name, "strategic", user_id)
 
 
 @app.post("/upload-operational")
-async def upload_operational(file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)):
+async def upload_operational(
+    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)
+):
     return await process_upload(file, project_name, "operational", user_id)
 
 
 @app.post("/upload-analytical")
-async def upload_analytical(file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)):
+async def upload_analytical(
+    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)
+):
     return await process_upload(file, project_name, "analytical", user_id)
 
 
@@ -511,9 +528,9 @@ async def get_all_dashboards():
             """)
         return [
             {
-                "dashboard_id": row["dashboard_id"],
-                "title":        row["title"],
-                "created_at":   row["created_at"].isoformat() if row["created_at"] else None,
+                "dashboard_id":  row["dashboard_id"],
+                "title":         row["title"],
+                "created_at":    row["created_at"].isoformat() if row["created_at"] else None,
                 "last_accessed": row["last_accessed"].isoformat() if row["last_accessed"] else None,
                 "user":    {"user_id": row["user_id"], "username": row["username"], "email": row["email"]},
                 "dataset": {"name": row["dataset_name"], "file_size": row["file_size"], "row_count": row["row_count"]},
@@ -545,7 +562,7 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
         if not row:
             raise HTTPException(status_code=404, detail="Dashboard not found")
 
-        layout = row["layout_config"]
+        layout      = row["layout_config"]
         if isinstance(layout, str):
             layout = json.loads(layout)
         layout_dict = layout if isinstance(layout, dict) else {}
@@ -559,7 +576,6 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
             "title":          row["title"],
             "layout_config":  layout_dict,
             "user_id":        user_id,
-            # Elevate data to root so frontend can read it without digging into layout_config
             "data":           layout_dict.get("data", []),
         }
     except HTTPException:
@@ -583,7 +599,7 @@ async def update_dashboard(dashboard_id: int, payload: dict):
         charts_list = sanitize_charts_list(charts_list)
         layout_grid = dashboard.get("layout") or dashboard.get("grid_config") or dashboard.get("layouts") or None
 
-        updated = dict(dashboard)
+        updated           = dict(dashboard)
         updated["charts"] = charts_list
         if layout_grid is not None:
             updated["layout"] = layout_grid
@@ -666,8 +682,11 @@ async def get_trash(user_id: int = Query(...)):
                 """, user_id
             )
         return [
-            {"id": row["dashboard_id"], "name": row["title"],
-             "deletedAt": row["deleted_at"].isoformat() if row["deleted_at"] else None}
+            {
+                "id":        row["dashboard_id"],
+                "name":      row["title"],
+                "deletedAt": row["deleted_at"].isoformat() if row["deleted_at"] else None,
+            }
             for row in rows
         ]
     except Exception as e:
@@ -777,7 +796,7 @@ async def ingest_dataset_json(payload: dict):
         if not records:
             raise HTTPException(status_code=400, detail="No data records provided.")
 
-        df = pd.DataFrame(records)
+        df        = pd.DataFrame(records)
         schema    = await anyio.to_thread.run_sync(Parser.analyze_dataframe, df)
         profile   = await anyio.to_thread.run_sync(DataProfiler.profile, df, schema)
         auto      = ChartRecommender.recommend(df)
@@ -795,12 +814,18 @@ async def ingest_dataset_json(payload: dict):
                                          file_size, row_count, status, created_at)
                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING dataset_id
                     """,
-                    user_id, title, f"batch://{metadata.get('source_file')}",
-                    "xlsx", 0, len(df), "processed", datetime.now()
+                    user_id, title, f"batch://{metadata.get('source_file', 'unknown')}",
+                    "json", 0, len(df), "processed", datetime.now()
                 )
-                column_data = [(dataset_id, col, str(df[col].dtype), idx) for idx, col in enumerate(df.columns)]
+                column_data = [
+                    (dataset_id, col, str(df[col].dtype), idx)
+                    for idx, col in enumerate(df.columns)
+                ]
                 await connection.executemany(
-                    "INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index) VALUES ($1,$2,$3,$4)",
+                    """
+                    INSERT INTO dataset_columns (dataset_id, column_name, column_type, column_index)
+                    VALUES ($1,$2,$3,$4)
+                    """,
                     column_data
                 )
                 dashboard_id = await connection.fetchval(
@@ -815,7 +840,7 @@ async def ingest_dataset_json(payload: dict):
 
     except Exception as e:
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
 
 
 # ---------------------------------------------------------------------------
@@ -835,7 +860,7 @@ async def learn_from_dataset(payload: dict):
         sheet_name  = payload.get("sheet_name", "")
 
         async with db_pool.acquire() as connection:
-            existing_id = await connection.fetchval(
+            existing_id    = await connection.fetchval(
                 "SELECT knowledge_id FROM dataset_knowledge WHERE source_label=$1", source
             )
             knowledge_json = json.dumps(payload, default=str)
@@ -878,9 +903,12 @@ async def learn_from_dataset(payload: dict):
             json.dump(store, f, indent=2, default=str)
 
         return {
-            "status": "learned", "knowledge_id": knowledge_id,
-            "source": source, "rows_learned": row_count,
-            "columns": col_count, "total_datasets_known": store["total_datasets"],
+            "status":               "learned",
+            "knowledge_id":         knowledge_id,
+            "source":               source,
+            "rows_learned":         row_count,
+            "columns":              col_count,
+            "total_datasets_known": store["total_datasets"],
         }
     except Exception as e:
         traceback.print_exc()
