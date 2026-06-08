@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   Loader2,
   Pencil,
+  Printer, // Added Lucide Icon
   Save,
   Table2,
   UserPlus,
@@ -139,6 +140,9 @@ function EditableTitle({
   useEffect(() => {
     if (!editing) setDraft(value);
   }, [value, editing]);
+
+
+  
 
   if (editing) {
     return (
@@ -289,7 +293,7 @@ function SaveButton({
 
 function EmptyState({ hasData }: { hasData: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center h-full gap-4 text-center py-20">
+    <div className="flex flex-col items-center justify-center h-full gap-4 text-center py-20 print:hidden">
       <div className="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center">
         <BarChart2 size={22} className="text-slate-400" />
       </div>
@@ -418,7 +422,7 @@ export default function DashboardPage() {
 
   // ─── Fetch ─────────────────────────────────────────────────────────────────
 
-const loadDashboard = useCallback(() => {
+  const loadDashboard = useCallback(() => {
     if (!id) return;
     setFetchState("loading");
     fetch(`http://127.0.0.1:8000/dashboards/${id}`)
@@ -427,13 +431,12 @@ const loadDashboard = useCallback(() => {
         return res.json();
       })
       .then((data) => {
-        // Safe check to prioritize the root level "data" property sent by main.py
         const resolvedData = data.data ?? data.dashboard?.data ?? [];
 
         setDashboard({
           charts:
             data.dashboard?.selected_charts ?? data.dashboard?.charts ?? data.layout_config?.charts ?? [],
-          data: resolvedData, // ✨ FIX: Pulling from root payload level now
+          data: resolvedData,
           dashboard_type: data.dashboard?.dashboard_type ?? data.dashboard_type,
           dataset_id: data.dataset_id,
           dashboard_id: id,
@@ -501,7 +504,6 @@ const loadDashboard = useCallback(() => {
           return {
             ...prev,
             charts: prev.charts.map((chart, idx) => {
-              // DashboardRenderer builds IDs via: (chart.id ?? idx).toString()
               const matchId = (chart.id ?? idx).toString();
               const updatedCard = action.updatedCards.find(
                 (c) => c.id === matchId
@@ -557,7 +559,6 @@ const loadDashboard = useCallback(() => {
     setIsDirty(true);
   }, []);
 
-  // Remove chart by id or index — keeps card list in sync via DashboardRenderer's own state
   const handleRemoveChart = useCallback(
     (idOrIndex: string | number) => {
       setDashboard((prev) => {
@@ -586,11 +587,10 @@ const loadDashboard = useCallback(() => {
   const hasData = dashboard.data && dashboard.data.length > 0;
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
+    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden print:h-auto print:bg-white print:overflow-visible">
       
-
       {/* ── Toolbar ─────────────────────────────────────────────────────────── */}
-      <div className="h-13 bg-white border-b border-slate-200 flex items-center px-3 gap-3 shrink-0 shadow-sm">
+      <div className="h-13 bg-white border-b border-slate-200 flex items-center px-3 gap-3 shrink-0 shadow-sm print:hidden">
         {/* Back */}
         <button
           onClick={() => {
@@ -674,6 +674,16 @@ const loadDashboard = useCallback(() => {
           }}
         />
 
+        {/* Print PDF Button */}
+        <button
+          onClick={() => window.print()}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all active:scale-95"
+          title="Print or Export to PDF"
+        >
+          <Printer size={12} />
+          Print PDF
+        </button>
+
         {/* Presentation mode toggle */}
         <button
           onClick={() => setIsPresentationMode((m) => !m)}
@@ -718,26 +728,28 @@ const loadDashboard = useCallback(() => {
       </div>
 
       {/* ── Work area ───────────────────────────────────────────────────────── */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left panel — hidden in presentation mode */}
+      <div className="flex-1 flex overflow-hidden print:block print:overflow-visible">
+        {/* Left panel — hidden in presentation mode and print */}
         {!isPresentationMode && (
-          <ToolsPanel onAction={handleAction} data={dashboard.data} />
+          <div className="print:hidden h-full flex">
+            <ToolsPanel onAction={handleAction} data={dashboard.data} />
+          </div>
         )}
 
         {/* Centre canvas */}
-        <main className="flex-1 overflow-auto p-0 bg-[#e1e4e8]">
-          <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto relative">
+        <main className="flex-1 overflow-auto p-0 bg-[#e1e4e8] print:bg-white print:overflow-visible print:p-0">
+          <div className="h-full bg-white rounded-none border border-slate-200 shadow-sm overflow-auto relative print:border-none print:shadow-none print:overflow-visible">
             {!hasData ? (
               <EmptyState hasData={false} />
             ) : (
               <>
                 {/* Data view */}
-                <div className={showTable ? "h-full w-full block" : "hidden"}>
+                <div className={showTable ? "h-full w-full block print:block" : "hidden print:hidden"}>
                   <DataTable data={dashboard.data} />
                 </div>
 
                 {/* Charts view */}
-                <div className={!showTable ? "h-full w-full block" : "hidden"}>
+                <div className={!showTable ? "h-full w-full block print:block" : "hidden print:hidden"}>
                   {!hasCharts ? (
                     <EmptyState hasData={true} />
                   ) : (
@@ -757,10 +769,10 @@ const loadDashboard = useCallback(() => {
           </div>
         </main>
 
-        {/* Right panel — hidden in presentation mode */}
+        {/* Right panel — hidden in presentation mode and print */}
         {!isPresentationMode && (
           <div
-            className={`shrink-0 h-full border-l border-slate-200 transition-all ${
+            className={`shrink-0 h-full border-l border-slate-200 transition-all print:hidden ${
               isAnalytical ? "w-96" : "w-80"
             }`}
           >

@@ -4,7 +4,7 @@ import {
   Lightbulb, BarChart2, Zap, ChevronRight, Sparkles,
   ArrowUpRight, Info, MessageSquare, Table
 } from "lucide-react";
-import myCursorIcon from '../../assets/STRATIFY_2.svg'; // or .svg
+import myCursorIcon from '../../assets/STRATIFY_2.svg'; 
 import type { Dashboard, Action } from "../../pages/dashboard/DashboardPage";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -19,7 +19,6 @@ type Message = {
   hasTableData?: boolean;
 };
 
-// Updated Type structure to match your single object backend response
 type SummaryCardData = {
   title: string;
   content: string;
@@ -43,7 +42,6 @@ function formatTime(date: Date) {
 // ─── ChatbotPanel ─────────────────────────────────────────────────────────────
 
 export default function ChatbotPanel({ dashboard, onAction }: Props) {
-  // Swapped state hook from an array of separate components to a single card data context object
   const [summaryCard, setSummaryCard] = useState<SummaryCardData | null>(null);
   const [insightsLoading, setInsightsLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -87,7 +85,6 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
         return res.json();
       })
       .then((data) => {
-        // Expecting data.summary_card object directly from backend mapping
         if (data.summary_card) {
           setSummaryCard(data.summary_card);
         }
@@ -262,22 +259,14 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
               </div>
             )}
 
-            {/* Render exactly one large intelligence card container with our FormattedMessage system parser */}
             {!insightsLoading && summaryCard && (
-            <div className="relative overflow-hidden bg-gradient-to-br from-white via-gray-50              to-gray-100/90 rounded-2xl p-5 text-[12px] leading-relaxed text-gray-700 transition-all              duration-300 border border-white/70 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.05),             0_16px_24px_-4px_rgba(0,0,0,0.08)] hover:shadow-[0_10px_15px_-3px_rgba(0,0,0,0.08),            0_25px_35px_-10px_rgba(0,0,0,0.15)] hover:-translate-y-1 active:translate-y-0">
-                        
-              {/* Apple Gloss/Reflection Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/            30 pointer-events-none" />
-                        
-              {/* Card Content Wrapper (relative z-10 keeps it above the gloss overlay) */}
-              
-                
-                        
+            <div className="relative overflow-hidden bg-gradient-to-br from-white via-gray-50 to-gray-100/90 rounded-2xl p-5 text-[12px] leading-relaxed text-gray-700 transition-all duration-300 border border-white/70 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.05),0_16px_24px_-4px_rgba(0,0,0,0.08)] hover:shadow-[0_10px_15px_-3px_rgba(0,0,0,0.08),0_25px_35px_-10px_rgba(0,0,0,0.15)] hover:-translate-y-1 active:translate-y-0 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                                
+              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/30 pointer-events-none" />
+                                
                 <div className="space-y-2">
                   <FormattedMessage text={summaryCard.content} isUser={false} />
                 </div>
-              
-                        
             </div>
             )}
           </div>
@@ -288,8 +277,8 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
           <div className="flex flex-col min-h-full justify-between">
             <div className="p-3 space-y-3 flex-1">
               {messages.length === 0 && !insightsLoading && (
-                <div className="flex flex-col items-center justify-center py-12 gap-3 text-center px-3">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-100 to-indigo-100 flex items-center justify-center">
+                <div className="flex flex-col items-center justify-center py-12 gap-3 text-center px-3 animate-in fade-in duration-500">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-100 to-indigo-100 flex items-center justify-center shadow-sm">
                     <Sparkles size={20} className="text-indigo-500" />
                   </div>
                   <div>
@@ -309,7 +298,6 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Dynamic context conditional chip wrappers */}
             {!sending && (
               <div className="p-3 bg-white border-t border-gray-100 space-y-3">
                 {clickableColumns.length > 0 && (
@@ -322,7 +310,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
                         <button
                           key={col}
                           onClick={() => sendMessage(`Analyze column metrics: "${col}"`)}
-                          className="text-[10px] px-2.5 py-1 rounded-md border border-gray-200 bg-white text-gray-600 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all font-medium"
+                          className="text-[10px] px-2.5 py-1 rounded-md border border-gray-200 bg-white text-gray-600 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all font-medium hover:shadow-sm"
                         >
                           {col}
                         </button>
@@ -338,7 +326,7 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
                       <button
                         key={s}
                         onClick={() => sendMessage(s)}
-                        className="text-[10px] px-2.5 py-1 rounded-md border border-gray-200 bg-gray-50 text-gray-600 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all font-medium"
+                        className="text-[10px] px-2.5 py-1 rounded-md border border-gray-200 bg-gray-50 text-gray-600 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all font-medium hover:shadow-sm"
                       >
                         {s}
                       </button>
@@ -352,66 +340,61 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
       </div>
 
       {/* ── Input ── */}
-<div className="p-3 border-t border-gray-100 bg-white shrink-0">
-  {/* Changed items-end to items-center */}
-  <div className="flex gap-2 items-center bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 transition-all focus-within:bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-    <textarea
-      ref={textareaRef}
-      value={input}
-      onChange={(e) => {
-        setInput(e.target.value);
-        e.target.style.height = "auto";
-        e.target.style.height = `${e.target.scrollHeight}px`;
-      }}
-      onKeyDown={(e) => {
-        // 🚀 FIX: Prevent parent layouts from capturing and dropping spaces
-        if (e.key === " ") {
-          e.stopPropagation();
-        }
-      
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          sendMessage();
-        }
-      }}
-      placeholder="Ask Stratify"
-      rows={1}
-      disabled={sending}
-      className="flex-1 resize-none overflow-y-auto bg-transparent mb-[0.5px] min-h-[22px]    max-h-[100px] text-[12px] leading-relaxed text-gray-800 placeholder:text-gray-400   focus:outline-none"
-    />
-<button
-  onClick={() => sendMessage()}
-  disabled={sending || !input.trim()}
-  className="relative overflow-hidden shrink-0 w-8 h-8 flex items-center justify-center bg-gradient-to-b from-[#6366f1] via-[#4f46e5] to-[#4338ca] rounded-xl text-white hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all border border-white/20 shadow-[0_2px_4px_rgba(0,0,0,0.1),0_4px_12px_rgba(79,70,229,0.3)]"
->
-  {/* Inner Gloss Layer */}
-  <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/25 pointer-events-none" />
-
-  {/* Content */}
-  <div className="relative z-10">
-    {sending ? (
-      <Loader2 size={14} className="animate-spin text-white/80" />
-    ) : (
-      <img 
-        src={myCursorIcon} 
-        alt="Send" 
-        className="w-4 h-4 object-contain select-none pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]" 
-      />
-    )}
-  </div>
-</button>
-  </div>
-</div>
+      <div className="p-3 border-t border-gray-100 bg-white shrink-0">
+        <div className="flex gap-2 items-center bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 transition-all focus-within:bg-white focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = "auto";
+              e.target.style.height = `${e.target.scrollHeight}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === " ") {
+                e.stopPropagation();
+              }
+            
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+              }
+            }}
+            placeholder="Ask Stratify"
+            rows={1}
+            disabled={sending}
+            className="flex-1 resize-none overflow-y-auto bg-transparent mb-[0.5px] min-h-[22px] max-h-[100px] text-[12px] leading-relaxed text-gray-800 placeholder:text-gray-400 focus:outline-none"
+          />
+          <button
+            onClick={() => sendMessage()}
+            disabled={sending || !input.trim()}
+            className="relative overflow-hidden shrink-0 w-8 h-8 flex items-center justify-center bg-gradient-to-b from-[#6366f1] via-[#4f46e5] to-[#4338ca] rounded-xl text-white hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all border border-white/20 shadow-[0_2px_4px_rgba(0,0,0,0.1),0_4px_12px_rgba(79,70,229,0.3)]"
+          >
+            <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/25 pointer-events-none" />
+            <div className="relative z-10">
+              {sending ? (
+                <Loader2 size={14} className="animate-spin text-white/80" />
+              ) : (
+                <img 
+                  src={myCursorIcon} 
+                  alt="Send" 
+                  className="w-4 h-4 object-contain select-none pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]" 
+                />
+              )}
+            </div>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
 
-// ─── ChatBubble (Supports Markdown Tables & Blocks) ───────────────────────────
+// ─── ChatBubble ───────────────────────────────────────────────────────────────
 
 function ChatBubble({ message }: { message: Message }) {
   if (message.role === "system") {
     return (
-      <div className="flex items-center justify-center gap-1.5 py-1">
+      <div className="flex items-center justify-center gap-1.5 py-1 animate-in fade-in duration-200">
         <div className="h-px flex-1 bg-gray-100" />
         <span className="text-[10px] text-gray-400 bg-gray-100 px-2.5 py-0.5 rounded-md font-medium">
           {message.text}
@@ -424,40 +407,38 @@ function ChatBubble({ message }: { message: Message }) {
   const isUser = message.role === "user";
 
   return (
-    <div className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"} w-full`}>
+    <div className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"} w-full animate-in fade-in slide-in-from-bottom-1 duration-250 ease-out`}>
       {!isUser && (
         <div className="flex items-center gap-1.5 ml-1">
-          <div className="w-4 h-4 rounded-md bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center">
+          <div className="w-4 h-4 rounded-md bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-sm">
             <Sparkles size={8} className="text-white" />
           </div>
           <span className="text-[10px] text-gray-400 font-semibold">AI Assistant</span>
         </div>
       )}
 
-<div
-  className={`
-    relative overflow-hidden max-w-[92%] px-3.5 py-2.5 rounded-2xl text-[12px] leading-relaxed transition-all duration-200
-    ${isUser
-      ? "bg-gradient-to-br from-indigo-500 via-indigo-600 to-indigo-700 text-white rounded-tr-sm border border-indigo-400/30 shadow-[0_3px_5px_-1px_rgba(79,70,229,0.15),0_8px_16px_-4px_rgba(79,70,229,0.25)]"
-      : "bg-gradient-to-br from-white via-gray-50 to-gray-100/95 text-gray-800 rounded-tl-sm border border-white/80 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.04),0_12px_20px_-4px_rgba(0,0,0,0.08)]"
-    }
-    ${message.hasTableData ? "w-full max-w-full overflow-x-auto" : ""}
-  `}
->
-  {/* Apple Gloss / Light Reflection Overlay */}
-  <div className={`
-    absolute inset-0 pointer-events-none bg-gradient-to-tr from-transparent via-white/5 
-    ${isUser ? "to-white/25" : "to-white/40"}
-  `} />
+      <div
+        className={`
+          relative overflow-hidden max-w-[92%] px-3.5 py-2.5 rounded-2xl text-[12px] leading-relaxed transition-all duration-200
+          ${isUser
+            ? "bg-gradient-to-br from-indigo-500 via-indigo-600 to-indigo-700 text-white rounded-tr-sm border border-indigo-400/30 shadow-[0_3px_5px_-1px_rgba(79,70,229,0.15),0_8px_16px_-4px_rgba(79,70,229,0.25)]"
+            : "bg-gradient-to-br from-white via-gray-50 to-gray-100/95 text-gray-800 rounded-tl-sm border border-white/80 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.04),0_12px_20px_-4px_rgba(0,0,0,0.08)]"
+          }
+          ${message.hasTableData ? "w-full max-w-full overflow-x-auto" : ""}
+        `}
+      >
+        <div className={`
+          absolute inset-0 pointer-events-none bg-gradient-to-tr from-transparent via-white/5 
+          ${isUser ? "to-white/25" : "to-white/40"}
+        `} />
 
-  {/* Text Content Wrapper */}
-  <div className="relative z-10">
-    <FormattedMessage text={message.text} isUser={isUser} />
-  </div>
-</div>
+        <div className="relative z-10">
+          <FormattedMessage text={message.text} isUser={isUser} />
+        </div>
+      </div>
 
       {message.timestamp && (
-        <span className="text-[9px] text-gray-300 px-1 font-medium">{formatTime(message.timestamp)}</span>
+        <span className="text-[9px] text-gray-300 px-1 font-medium mt-0.5">{formatTime(message.timestamp)}</span>
       )}
     </div>
   );
@@ -477,16 +458,29 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
     const dataRows = rows.filter(row => !row.match(/^[|\s-:-]+$/) && row.replace(/[^|]/g, "").length > 1);
     
     return (
-      <div key={`table-${keyIndex}`} className="overflow-x-auto my-2 border border-gray-100 rounded-lg shadow-sm">
-        <table className="min-w-full divide-y divide-gray-200 text-[11px]">
-          <tbody className="divide-y divide-gray-100 bg-white">
-            {dataRows.map((row, rIdx) => {
+      <div key={`table-${keyIndex}`} className="overflow-x-auto my-3 border border-gray-200/60 rounded-xl shadow-[0_2px_8px_-2px_rgba(0,0,0,0.04)]">
+        <table className="min-w-full divide-y divide-gray-200/80 text-[11px]">
+          <thead>
+            {dataRows.slice(0, 1).map((row, rIdx) => {
               const cells = row.split("|").map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1);
-              const isHeader = rIdx === 0;
               return (
-                <tr key={rIdx} className={isHeader ? "bg-gray-50/80 font-bold border-b border-gray-200" : "hover:bg-gray-50"}>
+                <tr key={`h-${rIdx}`} className="bg-gray-50/90 border-b border-gray-200">
                   {cells.map((cell, cIdx) => (
-                    <td key={cIdx} className="px-2.5 py-1.5 text-gray-700 border-r border-gray-100 last:border-0 font-medium">
+                    <th key={cIdx} className="px-3 py-2 text-left font-semibold text-gray-700 border-r border-gray-100 last:border-0 uppercase tracking-wider text-[10px]">
+                      {renderInlineStyles(cell, isUser)}
+                    </th>
+                  ))}
+                </tr>
+              );
+            })}
+          </thead>
+          <tbody className="divide-y divide-gray-100 bg-white">
+            {dataRows.slice(1).map((row, rIdx) => {
+              const cells = row.split("|").map(c => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1);
+              return (
+                <tr key={rIdx} className="hover:bg-indigo-50/20 odd:bg-gray-50/30 transition-colors">
+                  {cells.map((cell, cIdx) => (
+                    <td key={cIdx} className="px-3 py-2 text-gray-600 border-r border-gray-100 last:border-0 font-normal">
                       {renderInlineStyles(cell, isUser)}
                     </td>
                   ))}
@@ -515,7 +509,7 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
     if (line.trim().startsWith("###")) {
       const headerText = line.replace("###", "").trim();
       parsedBlocks.push(
-        <h3 key={i} className={`text-[12px] font-bold mt-2.5 mb-1 flex items-center gap-1 ${isUser ? "text-white" : "text-gray-900"}`}>
+        <h3 key={i} className={`text-[13px] font-bold mt-4 mb-2 flex items-center gap-1 ${isUser ? "text-white" : "text-gray-900 border-b border-gray-100 pb-1"}`}>
           {renderInlineStyles(headerText, isUser)}
         </h3>
       );
@@ -525,18 +519,18 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
     if (line.trim().startsWith("* ") || line.trim().startsWith("- ")) {
       const listText = line.trim().substring(2);
       parsedBlocks.push(
-        <div key={i} className="flex items-start gap-1.5 ml-1 my-1">
-          <span className={`mt-1.5 w-1 h-1 rounded-full shrink-0 ${isUser ? "bg-white" : "bg-indigo-500"}`} />
-          <span className="flex-1">{renderInlineStyles(listText, isUser)}</span>
+        <div key={i} className="flex items-start gap-2 ml-1 my-1.5">
+          <span className={`mt-2 w-1 h-1 rounded-full shrink-0 ${isUser ? "bg-white" : "bg-indigo-500 shadow-sm"}`} />
+          <span className="flex-1 text-[12px]">{renderInlineStyles(listText, isUser)}</span>
         </div>
       );
       continue;
     }
 
     if (line.trim() === "") {
-      if (i < rawLines.length - 1) parsedBlocks.push(<div key={i} className="h-1.5" />);
+      if (i < rawLines.length - 1) parsedBlocks.push(<div key={i} className="h-2" />);
     } else {
-      parsedBlocks.push(<p key={i} className="my-0.5">{renderInlineStyles(line, isUser)}</p>);
+      parsedBlocks.push(<p key={i} className="my-1 text-[12px]">{renderInlineStyles(line, isUser)}</p>);
     }
   }
 
@@ -548,22 +542,55 @@ function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
 }
 
 function renderInlineStyles(text: string, isUser: boolean): React.ReactNode {
-  const inlineParts = text.split(/(\*\*.*?\*\*|`.*?`)/g);
+  const inlineParts = text.split(/(!\[.*?\]\(.*?\)\s*|\*\*.*?\*\*|`.*?`)/g);
+  
   return inlineParts.map((part, index) => {
+    // 1. Markdown Images
+    if (part.startsWith("![") && part.includes("](")) {
+      const altMatch = part.match(/!\[(.*?)\]/);
+      const urlMatch = part.match(/\((.*?)\)/);
+      const alt = altMatch ? altMatch[1] : "Image";
+      const src = urlMatch ? urlMatch[1] : "";
+
+      return (
+        <img 
+          key={index} 
+          src={src} 
+          alt={alt} 
+          className="h-auto object-contain my-5 mx-auto block transition-all" 
+          style={{ maxWidth: "190px", width: "100%" }}
+        />
+      );
+    }
+
+    // 2. Bold Style
     if (part.startsWith("**") && part.endsWith("**")) {
+      const coreText = part.replaceAll("**", "");
+      // Detect and turn single emoji tokens into stylized standalone icons
+      if (coreText.trim().length <= 3 && /\p{Emoji}/u.test(coreText)) {
+        return (
+          <span key={index} className="inline-block mx-0.5 transform scale-110 select-none">
+            {coreText}
+          </span>
+        );
+      }
       return (
         <strong key={index} className={`font-bold ${isUser ? "text-white" : "text-indigo-600 font-semibold"}`}>
-          {part.replaceAll("**", "")}
+          {coreText}
         </strong>
       );
     }
+
+    // 3. Inline Code Block Style
     if (part.startsWith("`") && part.endsWith("`")) {
       return (
-        <code key={index} className={`px-1 py-0.5 rounded text-[10px] font-mono ${isUser ? "bg-indigo-700 text-indigo-100" : "bg-gray-100 text-pink-600"}`}>
+        <code key={index} className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-mono tracking-tight shadow-sm border ${isUser ? "bg-indigo-700/50 text-indigo-50 border-indigo-600/40" : "bg-gray-100 text-pink-600 border-gray-200/50"}`}>
           {part.replaceAll("`", "")}
         </code>
       );
     }
+
+    // 4. Fallback Regular text
     return part;
   });
 }
@@ -572,11 +599,11 @@ function renderInlineStyles(text: string, isUser: boolean): React.ReactNode {
 
 function TypingIndicator() {
   return (
-    <div className="flex items-start gap-1.5">
-      <div className="w-4 h-4 rounded-md bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center mt-0.5">
+    <div className="flex items-start gap-1.5 animate-in fade-in duration-200">
+      <div className="w-4 h-4 rounded-md bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center mt-0.5 shadow-sm">
         <Sparkles size={8} className="text-white" />
       </div>
-      <div className="bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-3 py-2 shadow-sm flex items-center gap-1">
+      <div className="bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-3 py-2 shadow-[0_2px_4px_rgba(0,0,0,0.02)] flex items-center gap-1">
         {[0, 1, 2].map((i) => (
           <span
             key={i}

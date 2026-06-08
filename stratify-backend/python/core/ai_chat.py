@@ -45,6 +45,48 @@ def _find_column(df: pd.DataFrame, question: str) -> Optional[str]:
     return None
 
 
+# ── NEW: Detect when user clicked an "Available Dataset Columns" chip ──────────
+def _is_column_click_intent(df: pd.DataFrame, raw_question: str) -> Optional[str]:
+    """
+    Returns the matched column name if the question is (or closely matches)
+    a column name — i.e. the user clicked a column chip.
+    Returns None otherwise.
+    """
+    if df.empty:
+        return None
+
+    # Clean the input: remove enclosing quotes, colons, and prefixes like "analyze column metrics:"
+    cleaned = raw_question.strip()
+    
+    # Strip any specific systemic prefixes often sent by chip actions
+    cleaned = re.sub(r"^(analyze column metrics|tell me about|analyze|analyse|show|what is|what's|describe|column|the)\s*[:\-]?\s*", "", cleaned, flags=re.I)
+    
+    # Strip leading/trailing quotation marks that might wrap the column name
+    cleaned = cleaned.strip("'\"` ")
+
+    # 1. Exact match against cleaned string (case-insensitive)
+    for col in df.columns:
+        if col.lower() == cleaned.lower():
+            return col
+
+    # 2. If it still doesn't match exactly, fallback to scanning if any exact column name is wrapped inside
+    sorted_cols = sorted(df.columns, key=len, reverse=True)
+    for col in sorted_cols:
+        if col.lower() in raw_question.lower():
+            return col
+
+    # 3. Fuzzy match with high confidence threshold to avoid false positives
+    col_names_lower = [c.lower() for c in df.columns]
+    matches = difflib.get_close_matches(
+        cleaned.lower(), col_names_lower, n=1, cutoff=0.85
+    )
+    if matches:
+        return next(c for c in df.columns if c.lower() == matches[0])
+
+    return None
+# ───────────────────────────────────────────────────────────────────────────────
+
+
 def _format_number(val: float) -> str:
     try:
         return f"{val:,.0f}" if val == int(val) else f"{val:,.2f}"
@@ -159,7 +201,6 @@ def _detect_category_concentration(df: pd.DataFrame) -> list[dict]:
                 top_pct  = (top_val / total) * 100
                 top_name = grouped.index[0]
 
-                # Top-2 concentration
                 top2_pct = (grouped.iloc[:2].sum() / total) * 100 if len(grouped) >= 2 else top_pct
 
                 if top_pct >= 35:
@@ -233,13 +274,8 @@ def _cost_vs_revenue_check(df: pd.DataFrame) -> Optional[dict]:
 
 
 def _build_auto_insights(df: pd.DataFrame) -> list[str]:
-    """
-    Generate plain-English business insights automatically.
-    Returns a list of markdown strings, most critical first.
-    """
     insights = []
 
-    # 1. Period-over-period trends
     trends = _detect_mom_trend(df)
     for t in trends[:2]:
         emoji = "📈" if t["direction"] == "up" else "📉"
@@ -250,7 +286,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
             f"({_format_number(t['previous'])} → {_format_number(t['current'])})."
         )
 
-    # 2. Cost vs Revenue risk
     cvr = _cost_vs_revenue_check(df)
     if cvr:
         if cvr["risk"]:
@@ -265,7 +300,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
                 f"✅ **Healthy Margin:** Operating at **{cvr['margin']:.1f}%** profit margin."
             )
 
-    # 3. Category concentration
     concentrations = _detect_category_concentration(df)
     for c in concentrations[:2]:
         insights.append(
@@ -273,7 +307,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
             f"{c['metric_col']} — top 2 combined: {c['top2_pct']}%."
         )
 
-    # 4. Outliers
     outliers = _detect_outliers(df)
     for o in outliers[:2]:
         insights.append(
@@ -281,7 +314,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
             f"(expected range: {_format_number(o['lower'])} – {_format_number(o['upper'])})."
         )
 
-    # 5. Correlations
     correlations = _detect_correlations(df)
     for c in correlations[:1]:
         insights.append(
@@ -290,7 +322,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
             f"{'rising together' if c['direction'] == 'positive' else 'inverse relationship'}."
         )
 
-    # 6. Low performers
     low = _detect_low_performers(df)
     for lp in low[:1]:
         insights.append(
@@ -299,7 +330,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
             f"({lp['pct_of_avg']}% of average)."
         )
 
-    # 7. Missing data warning
     null_pct = (df.isnull().sum().sum() / df.size * 100) if df.size else 0
     if null_pct > 10:
         insights.append(
@@ -313,7 +343,6 @@ def _build_auto_insights(df: pd.DataFrame) -> list[str]:
 
 
 def _build_recommendations(df: pd.DataFrame, insights: list[str]) -> list[str]:
-    """Convert insights into actionable business recommendations."""
     recs = []
 
     cvr = _cost_vs_revenue_check(df)
@@ -363,7 +392,6 @@ def _build_recommendations(df: pd.DataFrame, insights: list[str]) -> list[str]:
 
 
 def _build_followup_questions(df: pd.DataFrame) -> list[str]:
-    """Generate smart follow-up questions based on dataset shape."""
     questions = []
     num_cols = _numeric_cols(df)
     cat_cols = _text_cols(df)
@@ -449,10 +477,6 @@ def _extract_top_n(question: str, default: int = 5) -> int:
 # ─────────────────────────────────────────────
 
 def _handle_auto_analysis(df: pd.DataFrame, clickable_columns: list, system_context: str = "") -> dict:
-    """
-    Full auto-analysis fired on dataset upload or explicit overview request.
-    Returns structured insights, recommendations, and follow-up questions.
-    """
     rows     = len(df)
     cols     = len(df.columns)
     num_cols = _numeric_cols(df)
@@ -460,12 +484,10 @@ def _handle_auto_analysis(df: pd.DataFrame, clickable_columns: list, system_cont
     dt_cols  = _date_cols(df)
     null_pct = (df.isnull().sum().sum() / df.size * 100) if df.size else 0
 
-    # Build all intelligence layers
-    insights       = _build_auto_insights(df)
+    insights        = _build_auto_insights(df)
     recommendations = _build_recommendations(df, insights)
-    follow_ups     = _build_followup_questions(df)
+    follow_ups      = _build_followup_questions(df)
 
-    # Dataset profile header
     col_list = ", ".join(f"`{c}`" for c in df.columns[:8])
     more     = f" _(+{len(df.columns) - 8} more)_" if len(df.columns) > 8 else ""
 
@@ -481,12 +503,10 @@ def _handle_auto_analysis(df: pd.DataFrame, clickable_columns: list, system_cont
         quality_note = f"⚠️ {null_pct:.1f}% missing data" if null_pct > 5 else f"✅ {null_pct:.1f}% missing (clean)"
         answer += f"**Data quality:** {quality_note}\n"
 
-    # Key Insights section
     answer += "\n---\n\n### 🔍 Key Insights\n\n"
     for insight in insights:
         answer += f"{insight}\n\n"
 
-    # Recommendations section
     answer += "---\n\n### 🎯 Recommendations\n\n"
     for rec in recommendations:
         answer += f"{rec}\n\n"
@@ -506,7 +526,6 @@ def _handle_auto_analysis(df: pd.DataFrame, clickable_columns: list, system_cont
 
 
 def _handle_overview(df: pd.DataFrame, clickable_columns: list, system_context: str = "") -> dict:
-    # For explicit overview requests, run the full auto-analysis
     return _handle_auto_analysis(df, clickable_columns, system_context)
 
 
@@ -553,7 +572,6 @@ def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns
 
     counts = working_df["cluster_id"].value_counts()
 
-    # Characterise each cluster
     cluster_rows = []
     for i in range(num_clusters):
         cluster_data = working_df[working_df["cluster_id"] == i]
@@ -612,7 +630,6 @@ def _handle_metrics(df: pd.DataFrame, clickable_columns: list) -> dict:
             f"| {_format_number(mn)} → {_format_number(mx)} | {_format_number(std)} |"
         )
 
-    # Add a quick interpretation
     interpretation = ""
     cvr = _cost_vs_revenue_check(df)
     if cvr:
@@ -1022,6 +1039,7 @@ def _handle_filter(df: pd.DataFrame, question: str, clickable_columns: list) -> 
 
 
 def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:
+    # Support being called with either the raw column name or a natural-language question
     col = _find_column(df, question)
 
     if not col:
@@ -1044,16 +1062,36 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
         mx   = series.max()
         std  = series.std()
 
+        # Check for outliers in this specific column
+        q1, q3 = series.quantile(0.25), series.quantile(0.75)
+        iqr    = q3 - q1
+        n_outliers = int(((series < q1 - 1.5 * iqr) | (series > q3 + 1.5 * iqr)).sum())
+
+        # Check correlation with other numeric cols
+        other_num = [c for c in _numeric_cols(df) if c != col]
+        corr_note = ""
+        if other_num:
+            corr_vals = df[[col] + other_num].corr()[col].drop(col)
+            strongest = corr_vals.abs().idxmax()
+            r_val     = corr_vals[strongest]
+            if abs(r_val) >= 0.5:
+                direction = "positive" if r_val > 0 else "negative"
+                corr_note = (
+                    f"\n\n🔗 **Correlation:** Strong {direction} relationship with "
+                    f"`{strongest}` (r={r_val:.2f})."
+                )
+
         answer = (
-            f"### Column Analysis: `{col}`\n\n"
+            f"### 🔬 Column Insight: `{col}`\n\n"
             f"**Numeric** · {total:,} entries · "
-            f"{'no missing values' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%)'}\n\n"
+            f"{'no missing values ✅' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%) ⚠️'}\n\n"
             f"| Stat | Value |\n|---|---|\n"
             f"| Mean | {_format_number(mean)} |\n"
             f"| Median | {_format_number(med)} |\n"
             f"| Min | {_format_number(mn)} |\n"
             f"| Max | {_format_number(mx)} |\n"
             f"| Std Dev | {_format_number(std)} |\n"
+            f"| Outliers | {n_outliers} row(s) |\n"
         )
 
         if abs(mean - med) > std * 0.5:
@@ -1063,47 +1101,71 @@ def _handle_column_analysis(df: pd.DataFrame, question: str, clickable_columns: 
                 "suggests skewed data or outliers pulling the average."
             )
 
-        if any(w in question for w in ["highest", "top", "peak", "maximum", "best"]):
-            top       = df.nlargest(3, col)
-            label_col = next((c for c in df.columns if c != col), col)
-            answer   += "\n\n**Top 3 records:**\n"
-            for _, row in top.iterrows():
-                answer += f"- {row.get(label_col, '—')}: **{_format_number(row[col])}**\n"
+        answer += corr_note
 
-        elif any(w in question for w in ["lowest", "bottom", "minimum", "worst"]):
-            bot       = df.nsmallest(3, col)
-            label_col = next((c for c in df.columns if c != col), col)
-            answer   += "\n\n**Bottom 3 records:**\n"
-            for _, row in bot.iterrows():
-                answer += f"- {row.get(label_col, '—')}: **{_format_number(row[col])}**\n"
+        # Top 3 records
+        label_col = next((c for c in df.columns if c != col), None)
+        if label_col:
+            top = df.nlargest(3, col)
+            answer += f"\n\n**🏆 Top 3 by `{col}`:**\n"
+            for _, row in top.iterrows():
+                answer += f"- {row[label_col]}: **{_format_number(row[col])}**\n"
 
     else:
-        unique  = series.nunique()
-        modes   = series.mode()
-        top_val = modes[0] if not modes.empty else "N/A"
+        unique   = series.nunique()
+        modes    = series.mode()
+        top_val  = modes[0] if not modes.empty else "N/A"
         top_freq = int((series == top_val).sum()) if top_val != "N/A" else 0
         top_pct  = (top_freq / total * 100) if total else 0
 
         answer = (
-            f"### Column Analysis: `{col}`\n\n"
+            f"### 🔬 Column Insight: `{col}`\n\n"
             f"**Categorical** · {total:,} entries · "
-            f"{'no missing values' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%)'}\n\n"
+            f"{'no missing values ✅' if missing == 0 else f'{missing:,} missing ({missing_pct:.1f}%) ⚠️'}\n\n"
             f"- **{unique}** unique values\n"
             f"- Most common: **\"{top_val}\"** — {top_freq:,} times ({top_pct:.1f}%)\n"
         )
 
-        if unique <= 10:
-            counts = series.value_counts().head(5)
-            answer += "\n**Value breakdown:**\n"
+        if unique <= 15:
+            counts = series.value_counts().head(8)
+            answer += "\n**📊 Value breakdown:**\n"
+            
+            # Unicode smooth block characters
+            blocks = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"]
+            
             for val, cnt in counts.to_dict().items():
-                bar    = "█" * int(cnt / total * 20) if total else ""
-                answer += f"- `{val}`: {cnt:,} ({cnt/total*100:.1f}%)  {bar}\n"
+                pct = cnt / total if total else 0
+                # Scale to a maximum length of 15 characters
+                total_segments = pct * 15 
+                full_blocks = int(total_segments)
+                remainder = int((total_segments - full_blocks) * 8)
+                
+                bar = "█" * full_blocks + blocks[remainder]
+                answer += f"- `{val}`: {cnt:,} ({pct*100:.1f}%)  `{bar}`\n"
+
+            # Check if this categorical col relates to a numeric one
+            num_cols = _numeric_cols(df)
+            if num_cols:
+                related = num_cols[0]
+                grouped = df.groupby(col)[related].sum().sort_values(ascending=False)
+                g_total = grouped.sum()
+                if g_total > 0:
+                    top_cat     = grouped.index[0]
+                    top_cat_pct = grouped.iloc[0] / g_total * 100
+                    answer += (
+                        f"\n💡 **`{top_cat}`** contributes **{top_cat_pct:.1f}%** "
+                        f"of total `{related}`."
+                    )
 
     return {
         "type":    "text",
         "answer":  answer,
         "columns": clickable_columns,
-        "follow_up_questions": _build_followup_questions(df)[:3],
+        "follow_up_questions": [
+            f"Show me the top 10 by {col}",
+            f"Find outliers in {col}",
+            f"Compare {col} across categories",
+        ],
         "suggestions": _suggestion_chips(),
     }
 
@@ -1279,17 +1341,20 @@ def process_ai_query(payload: dict) -> dict:
 
         # ── Greetings ─────────────────────────────────────────────────────────
         if question in {"hi", "hello", "hey", "greetings", "yo", "sup", "howdy"}:
-            return {
-                "type":  "text",
-                "answer": (
-                    "### Hey there! 👋\n\n"
-                    "I'm **Stratify AI** — your business analytics advisor.\n\n"
-                    "Upload a dataset and I'll automatically surface insights, risks, "
-                    "and recommendations. Or ask me anything about your data."
-                ),
-                "columns":     clickable,
-                "suggestions": base_chips,
-            }
+                    return {
+                        "type":  "text",
+                        "answer": (
+                            "![Stratify Logo](/STRATIFY_3.svg)\n\n"
+                            "### Hello! How can I help you analyze today? 👋\n\n"
+                            "I'm **Stratify AI**, your data assistant. Here are a few ways we can       work together:\n"
+                            "- 📊 **Upload a dataset** to generate an automatic overview, risk      analysis, and insights.\n"
+                            "- 📈 **Ask questions** about your metrics, trends, or segments to      build customized charts.\n"
+                            "- 🧬 **Run advanced models** like linear regression or K-Means         clustering in seconds.\n\n"
+                            "What would you like to explore first? You can choose an action below       or type a question."
+                        ),
+                        "columns":     clickable,
+                        "suggestions": base_chips,
+                    }
 
         # ── Help ──────────────────────────────────────────────────────────────
         if any(t in question for t in ["help", "what can you do", "capabilities", "who are you"]):
@@ -1339,6 +1404,11 @@ def process_ai_query(payload: dict) -> dict:
             }
 
         # ── Intent Routing ────────────────────────────────────────────────────
+
+        # ── FIXED: Intercept column click intent first before broad keyword matching ──
+        clicked_column = _is_column_click_intent(df, raw_question)
+        if clicked_column:
+            return _handle_column_analysis(df, clicked_column, clickable)
 
         if _is_display_row_intent(question):
             return _handle_show_row(df, question, clickable)
