@@ -451,6 +451,7 @@ export interface KNNResult {
   nearestDistances: number[];
 }
 
+// -- The KNN Classifier Training -- computes the distance from the query vector to all training samples, finds the k nearest neighbors, and performs a weighted vote to determine the predicted risk label and confidence level.
 export function knnClassify(query: FeatureVector, k = 7): KNNResult {
   // Compute distances to all training samples
   const distances = TRAINING_CORPUS.map(([fv, label]) => ({

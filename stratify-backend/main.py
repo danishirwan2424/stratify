@@ -29,7 +29,7 @@ from python.core.data_profiler import DataProfiler
 from python.core.engine import Engine
 from python.core.parser import Parser
 from python.services.excel_service import ExcelService
-from python.core.ai_chat import process_ai_query
+from python.core.chart_analyzers.ai_brain import process_ai_query
 
 load_dotenv()
 
@@ -925,4 +925,12 @@ def ai_query(payload: dict):
     context_block = build_ai_context_block(knowledge)
     if context_block:
         payload["system_context"] = context_block
-    return process_ai_query(payload)
+
+    session_id = payload.get("session_id")          # ← read from payload
+    result     = process_ai_query(payload, session_id=session_id)
+
+    brain_meta = result.get("_brain")
+    if brain_meta:
+        print(f"[BRAIN] intent={brain_meta['intent']} | confidence={brain_meta['confidence']} | session={brain_meta['session_id']}")
+
+    return result 
