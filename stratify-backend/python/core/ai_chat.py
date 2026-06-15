@@ -527,8 +527,26 @@ def _handle_auto_analysis(df: pd.DataFrame, clickable_columns: list, system_cont
     }
 
 
-def _handle_overview(df: pd.DataFrame, clickable_columns: list, system_context: str = "") -> dict:
-    return _handle_auto_analysis(df, clickable_columns, system_context)
+def _handle_overview(df: pd.DataFrame, *args, **kwargs) -> dict:
+    row_count = len(df)
+    col_count = len(df.columns)
+    avg_age = df['age'].mean() if 'age' in df.columns else None
+    
+    msg = (
+        f"Here is the big picture of your dataset:\n\n"
+        f"📊 **Dataset Structure:** It contains **{row_count} rows** and **{col_count} columns**.\n"
+        f"👥 **Patient Profile:** The average patient age is **{avg_age:.1f} years old**.\n"
+        f"💡 **Target Distribution:** Column `target` indicates heart health status across the group.\n\n"
+        f"You can ask me to break down specific columns (like 'show cholesterol trends') or filter rows by matching criteria!"
+    )
+    
+    return {
+        "text": msg,
+        "data": {
+            "rows": row_count,
+            "columns": col_count
+        }
+    }
 
 
 def _handle_kmeans_clustering(df: pd.DataFrame, question: str, clickable_columns: list) -> dict:

@@ -1,4 +1,8 @@
 from __future__ import annotations
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.feature_selection import SelectKBest, chi2
+from sklearn.pipeline import Pipeline, FeatureUnion
 
 import os
 import json
@@ -515,31 +519,45 @@ class StratifyBrain:
         self._sessions: dict[str, dict] = defaultdict(dict)
 
     # ── Training ──────────────────────────────────────────────────────────────
-
+    # ── Creating the Pipeline ─────────────────────────────────────────────────
     def _train(self) -> Pipeline:
-        """Build and fit a TF-IDF + Logistic Regression pipeline."""
-        phrases, labels = zip(*TRAINING_DATA)
+        """Enhanced pipeline with expanded features, selection, and probability support."""
+        # 1. Dynamically locate and load the JSON file
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        json_path = os.path.join(base_dir, "training_data.json")
+
+        with open(json_path, "r", encoding="utf-8") as f:
+            json_data = json.load(f)
+
+        # 2. FIXED: Extract using string dictionary keys instead of numeric indexes
+        phrases = [item["text"] for item in json_data]
+        labels = [item["intent"] for item in json_data]
+
         cleaned = [preprocess(p) for p in phrases]
 
+        # 3. Setup pipeline configurations (keeps the rest of your expanded pipeline)
         pipeline = Pipeline([
-            (
-                "tfidf",
-                TfidfVectorizer(
-                    ngram_range=(1, 2),
-                    min_df=1,
-                    sublinear_tf=True,
+            ("features", FeatureUnion([
+                ("tfidf_word", TfidfVectorizer(
+                    ngram_range=(1, 2), 
                     analyzer="word",
-                ),
-            ),
-            (
-                "clf",
-                LogisticRegression(
-                    max_iter=1000,
-                    solver="lbfgs",
-                    C=5.0,
-                    class_weight="balanced",
-                ),
-            ),
+                    sublinear_tf=True
+                )),
+                ("tfidf_char", TfidfVectorizer(
+                    ngram_range=(2, 4), 
+                    analyzer="char_wb",
+                    sublinear_tf=True
+                ))
+            ])),
+            ("select", SelectKBest(chi2, k=min(1000, len(phrases)))),
+
+            ("clf", LogisticRegression(
+                max_iter=1000,
+                solver="lbfgs",
+                C=5.0,
+                class_weight="balanced",
+                random_state=42
+            )),
         ])
 
         pipeline.fit(cleaned, labels)
@@ -571,7 +589,7 @@ class StratifyBrain:
             sess["active_col"] = resolved_col
 
     # ── Prediction ────────────────────────────────────────────────────────────
-
+    # ── This is the part using the trained pipeline to predict intent from user text ────────────────────────────────────────────
     def predict(self, text: str) -> tuple[str, float]:
         """Returns (intent_label, confidence_score)."""
         cleaned  = preprocess(text)
@@ -591,40 +609,44 @@ class StratifyBrain:
     # ── Keyword override (Level 3 intelligence) ───────────────────────────────
 
     def _keyword_override(
-        self, intent: str, confidence: float, question: str
-    ) -> tuple[str, float]:
-        """
-        Hard keyword signals that override the classifier when confidence is
-        below the threshold for a given intent. Also boosts confidence slightly
-        when the classifier already agreed with the keyword signal.
-        """
-        q = question.lower()
-
-        overrides = [
-            # (trigger words,                           override intent,   threshold)
-            (["cluster", "kmeans", "segment"],          "clustering",      0.75),
-            (["regression", "predict", "forecast",
-              "trendline", "line of best fit"],         "regression",      0.75),
-            (["filter", "where", "only show"],          "filter",          0.75),
-            (["top ", "bottom ", "rank"],               "top_n",           0.75),
-            (["chart", "graph", "plot", "visualize"],   "chart",           0.75),
-            (["compare", " vs ", "versus"],             "comparison",      0.75),
-            (["outlier", "anomal", "spike"],            "trends",          0.75),
-            (["sum", "total", "count", "how many"],     "aggregation",     0.75),
-            (["mean", "median", "std", "average"],      "metrics",         0.75),
-            (["overview", "summary", "insights"],       "overview",        0.75),
-            (["hello", "hi ", "hey ", "howdy"],         "greeting",        0.60),
-            (["thanks", "thank you", "cheers", "bye"],  "farewell",        0.60),
-        ]
-
-        for triggers, override_intent, threshold in overrides:
-            if any(t in q for t in triggers):
-                if confidence < threshold:
-                    return override_intent, confidence
-                elif override_intent == intent:
-                    return intent, min(confidence + 0.05, 1.0)
-
-        return intent, confidence
+            self, intent: str, confidence: float, question: str
+        ) -> tuple[str, float]:
+            """
+            Hard keyword signals that override the classifier when confidence is
+            below the threshold for a given intent. Also boosts confidence slightly
+            when the classifier already agreed with the keyword signal.
+            """
+            q = question.lower()
+    
+            # ── KEYWORD OVERRIDES ────────────────────────────────────────────────
+            overrides = [
+                # (trigger words,                           override intent,   threshold)
+                (["cluster", "kmeans", "segment"],          "clustering",      0.75),
+                (["regression", "predict", "forecast",
+                  "trendline", "line of best fit"],         "regression",      0.75),
+                (["filter", "where", "only show"],          "filter",          0.75),
+                (["top ", "bottom ", "rank"],               "top_n",           0.75),
+                (["chart", "graph", "plot", "visualize"],   "chart",           0.75),
+                (["compare", " vs ", "versus"],             "comparison",      0.75),
+                (["outlier", "anomal", "spike"],            "trends",          0.75),
+                (["sum", "total", "count", "how many"],     "aggregation",     0.75),
+                (["mean", "median", "std", "average"],      "metrics",         0.75),
+                (["overview", "summary", "insights"],       "overview",        0.75),
+                (["hello", "hi ", "hey ", "howdy"],         "greeting",        0.60),
+                (["thanks", "thank you", "cheers", "bye"],  "farewell",        0.60),
+                # Added row and column down here so they leverage the AI confidence thresholds     instead of skipping them
+                (["row"],                                   "show_row",        0.75),
+                (["column"],                                "show_column",     0.75),
+            ]
+    
+            for triggers, override_intent, threshold in overrides:
+                if any(t in q for t in triggers):
+                    if confidence < threshold:
+                        return override_intent, confidence
+                    elif override_intent == intent:
+                        return intent, min(confidence + 0.05, 1.0)
+    
+            return intent, confidence
 
     # ── Context-aware intent resolution (Level 2 intelligence) ───────────────
 
@@ -833,9 +855,16 @@ class StratifyBrain:
         system_context = payload.get("system_context", "")
         is_auto        = payload.get("auto_analyze", False)
 
-        dashboard = payload.get("dashboard", {})
-        raw_data  = dashboard.get("data") or payload.get("dashboard_meta", {}).get("data", [])
-        df        = pd.DataFrame(raw_data) if raw_data else pd.DataFrame()
+        df: pd.DataFrame = payload.get("_dataframe")  # type: ignore[assignment]
+
+        if df is None or (isinstance(df, pd.DataFrame) and df.empty):
+            dashboard = payload.get("dashboard", {})
+            raw_data  = (
+                dashboard.get("data")
+                or payload.get("dashboard_meta", {}).get("data", [])
+            )
+            df = pd.DataFrame(raw_data) if raw_data else pd.DataFrame()
+
         clickable = list(df.columns) if not df.empty else []
 
         session = self._get_session(session_id)

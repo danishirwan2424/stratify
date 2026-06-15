@@ -368,5 +368,15 @@
   {"text": "that is all i needed", "intent": "farewell"},
   {"text": "good work", "intent": "farewell"},
   {"text": "nice one", "intent": "farewell"},
-  {"text": "see you later", "intent": "farewell"}
+  {"text": "see you later", "intent": "farewell"},
+  {"text": "show column 0", "intent": "show_column"},
+  {"text": "display column 5", "intent": "show_column"},
+  {"text": "give me column 2", "intent": "show_column"},
+  {"text": "print column 3", "intent": "show_column"},
+  {"text": "what is in column 7", "intent": "show_column"},
+  {"text": "view column 1", "intent": "show_column"},
+  {"text": "look at column 4", "intent": "show_column"},
+  {"text": "show me column number 6", "intent": "show_column"},
+  {"text": "display column index 8", "intent": "show_column"},
+  {"text": "what is in column 9", "intent": "show_column"}
 ]

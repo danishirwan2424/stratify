@@ -1,3 +1,4 @@
+from python.core.chart_analyzers.file_data_loader import FileDataLoader
 from datetime import datetime
 import json
 import os
@@ -920,17 +921,46 @@ async def learn_from_dataset(payload: dict):
 # ---------------------------------------------------------------------------
 
 @app.post("/ai-query")
-def ai_query(payload: dict):
+async def ai_query(payload: dict):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database not initialized.")
+
     knowledge     = load_knowledge_context()
     context_block = build_ai_context_block(knowledge)
     if context_block:
         payload["system_context"] = context_block
 
-    session_id = payload.get("session_id")          # ← read from payload
+    # ── NEW: resolve the real file and inject a DataFrame ──────────────────
+    dashboard_id = payload.get("dashboard_id")
+    if dashboard_id and db_pool:
+        async with db_pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT ds.file_path
+                FROM dashboards db
+                JOIN datasets ds ON db.dataset_id = ds.dataset_id
+                WHERE db.dashboard_id = $1
+                """,
+                int(dashboard_id),
+            )
+        if row and row["file_path"]:
+            df = await anyio.to_thread.run_sync(
+                FileDataLoader.load, row["file_path"]
+            )
+            if df is not None and not df.empty:
+                # Inject pre-built df so the brain skips dashboard.data entirely
+                payload["_dataframe"] = df
+    # ───────────────────────────────────────────────────────────────────────
+
+    session_id = payload.get("session_id")
     result     = process_ai_query(payload, session_id=session_id)
 
     brain_meta = result.get("_brain")
     if brain_meta:
-        print(f"[BRAIN] intent={brain_meta['intent']} | confidence={brain_meta['confidence']} | session={brain_meta['session_id']}")
+        logger.info(
+            f"[BRAIN] intent={brain_meta['intent']} | "
+            f"confidence={brain_meta['confidence']} | "
+            f"session={brain_meta['session_id']}"
+        )
 
-    return result 
+    return result

@@ -745,7 +745,7 @@ export default function DashboardPage() {
               <>
                 {/* Data view */}
                 <div className={showTable ? "h-full w-full block print:block" : "hidden print:hidden"}>
-                  <DataTable data={dashboard.data} />
+                  <DataTable data={dashboard.data} maxRows={dashboard.data?.length || 0} />
                 </div>
 
                 {/* Charts view */}
