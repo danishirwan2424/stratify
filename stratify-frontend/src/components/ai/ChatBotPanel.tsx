@@ -160,13 +160,13 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
         onAction(data as Action);
         setMessages((prev) => [
           ...prev,
-          { id: generateId(), role: "ai", text: data.answer, timestamp: new Date(), hasTableData: hasTable },
+          { id: generateId(), role: "ai", text: data.answer, data: data.response, timestamp: new Date(), hasTableData: hasTable },
           { id: generateId(), role: "system", text: "✓ Dashboard updated", timestamp: new Date() },
         ]);
       } else {
         setMessages((prev) => [
           ...prev,
-          { id: generateId(), role: "ai", text: data.answer, timestamp: new Date(), hasTableData: hasTable },
+          { id: generateId(), role: "ai", text: data.answer, data: data.response, timestamp: new Date(), hasTableData: hasTable },
         ]);
       }
     } catch (error) {
@@ -264,8 +264,8 @@ export default function ChatbotPanel({ dashboard, onAction }: Props) {
                                 
               <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/30 pointer-events-none" />
                                 
-                <div className="space-y-2">
-                  <FormattedMessage text={summaryCard.content} isUser={false} />
+                <div className="text-[11.5px] leading-relaxed tracking-normal text-gray-700 font-normal">
+                  <FormattedMessage text={summaryCard.content || ""} isUser={false} />
                 </div>
             </div>
             )}
@@ -446,7 +446,7 @@ function ChatBubble({ message }: { message: Message }) {
 
 // ─── Clean Markdown Engine Parser ───────────────────────────────────────────
 
-function FormattedMessage({ text, isUser }: { text: string; isUser: boolean }) {
+function FormattedMessage({ text = "", isUser }: { text: string; isUser: boolean }) {
   const rawLines = text.split("\n");
   const parsedBlocks: React.ReactNode[] = [];
   

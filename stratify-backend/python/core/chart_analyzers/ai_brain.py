@@ -590,6 +590,39 @@ class StratifyBrain:
 
     # ── Prediction ────────────────────────────────────────────────────────────
     # ── This is the part using the trained pipeline to predict intent from user text ────────────────────────────────────────────
+    def _handle_specific_lookup(df: pd.DataFrame, question: str) -> dict:
+        q = question.lower()
+    
+        # 1. Look for an explicit targeted keyword match
+        matched_col = None
+        matched_label = None
+    
+        for word, col_name in SPECIFIC_COLUMNS.items():
+            if word in q:
+                matched_col = col_name
+                matched_label = word
+                break # Stop immediately at the first specific feature to prevent "leakage"
+            
+        # 2. If a specific feature is found, formulate a precise, singular answer
+        if matched_col and matched_col in df.columns:
+            # Example tracking: if you're checking a specific row index, or summarizing     the     column
+            sample_value = df[matched_col].iloc[0] # Adjust row fetching as needed for  your     application
+    
+            # Build a strictly narrow sentence matching your target example
+            msg = f"The chicken has {int(sample_value)} {matched_label}."
+    
+            return {
+                "type": "text",
+                "answer": msg,
+                "data": {matched_col: sample_value}
+            }
+    
+        # 3. Strict fallback if they asked something generic
+        return {
+            "type": "text",
+            "answer": "I found the matching asset, but please specify if you are asking     about   legs, wings, or age."
+        }
+
     def predict(self, text: str) -> tuple[str, float]:
         """Returns (intent_label, confidence_score)."""
         cleaned  = preprocess(text)

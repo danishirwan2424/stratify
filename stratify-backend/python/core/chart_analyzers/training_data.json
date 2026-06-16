@@ -378,5 +378,4005 @@
   {"text": "look at column 4", "intent": "show_column"},
   {"text": "show me column number 6", "intent": "show_column"},
   {"text": "display column index 8", "intent": "show_column"},
-  {"text": "what is in column 9", "intent": "show_column"}
+  {"text": "what is in column 9", "intent": "show_column"},
+    {
+    "text": "give me an overview",
+    "intent": "overview"
+  },
+  {
+    "text": "summarize the data",
+    "intent": "overview"
+  },
+  {
+    "text": "describe the dataset",
+    "intent": "overview"
+  },
+  {
+    "text": "what do i have here",
+    "intent": "overview"
+  },
+  {
+    "text": "what columns are in this",
+    "intent": "overview"
+  },
+  {
+    "text": "analyse this dataset",
+    "intent": "overview"
+  },
+  {
+    "text": "analyze the data",
+    "intent": "overview"
+  },
+  {
+    "text": "what is in this file",
+    "intent": "overview"
+  },
+  {
+    "text": "tell me about the data",
+    "intent": "overview"
+  },
+  {
+    "text": "give me a summary",
+    "intent": "overview"
+  },
+  {
+    "text": "dataset overview",
+    "intent": "overview"
+  },
+  {
+    "text": "run auto analysis",
+    "intent": "overview"
+  },
+  {
+    "text": "generate insights",
+    "intent": "overview"
+  },
+  {
+    "text": "what insights do you see",
+    "intent": "overview"
+  },
+  {
+    "text": "show me the big picture",
+    "intent": "overview"
+  },
+  {
+    "text": "overall summary",
+    "intent": "overview"
+  },
+  {
+    "text": "quick overview please",
+    "intent": "overview"
+  },
+  {
+    "text": "what can you tell me",
+    "intent": "overview"
+  },
+  {
+    "text": "break down the dataset",
+    "intent": "overview"
+  },
+  {
+    "text": "give me a report",
+    "intent": "overview"
+  },
+  {
+    "text": "what should i know about this data",
+    "intent": "overview"
+  },
+  {
+    "text": "scan this for me",
+    "intent": "overview"
+  },
+  {
+    "text": "first look at this dataset",
+    "intent": "overview"
+  },
+  {
+    "text": "run a full report",
+    "intent": "overview"
+  },
+  {
+    "text": "i just uploaded this what do you see",
+    "intent": "overview"
+  },
+  {
+    "text": "calculate key metrics",
+    "intent": "metrics"
+  },
+  {
+    "text": "what are the key statistics",
+    "intent": "metrics"
+  },
+  {
+    "text": "crunch the numbers",
+    "intent": "metrics"
+  },
+  {
+    "text": "show me the stats",
+    "intent": "metrics"
+  },
+  {
+    "text": "what is the average",
+    "intent": "metrics"
+  },
+  {
+    "text": "what is the mean",
+    "intent": "metrics"
+  },
+  {
+    "text": "show standard deviation",
+    "intent": "metrics"
+  },
+  {
+    "text": "what is the median",
+    "intent": "metrics"
+  },
+  {
+    "text": "compute descriptive statistics",
+    "intent": "metrics"
+  },
+  {
+    "text": "give me the numbers",
+    "intent": "metrics"
+  },
+  {
+    "text": "statistical summary",
+    "intent": "metrics"
+  },
+  {
+    "text": "show all metrics",
+    "intent": "metrics"
+  },
+  {
+    "text": "what are the averages",
+    "intent": "metrics"
+  },
+  {
+    "text": "min max mean",
+    "intent": "metrics"
+  },
+  {
+    "text": "show me the std dev",
+    "intent": "metrics"
+  },
+  {
+    "text": "variance and deviation",
+    "intent": "metrics"
+  },
+  {
+    "text": "numeric summary",
+    "intent": "metrics"
+  },
+  {
+    "text": "summarize numerics",
+    "intent": "metrics"
+  },
+  {
+    "text": "descriptive stats",
+    "intent": "metrics"
+  },
+  {
+    "text": "basic statistics",
+    "intent": "metrics"
+  },
+  {
+    "text": "how spread out is the data",
+    "intent": "metrics"
+  },
+  {
+    "text": "what is the range",
+    "intent": "metrics"
+  },
+  {
+    "text": "give me a statistical breakdown",
+    "intent": "metrics"
+  },
+  {
+    "text": "what does the distribution look like",
+    "intent": "metrics"
+  },
+  {
+    "text": "how varied is this column",
+    "intent": "metrics"
+  },
+  {
+    "text": "find trends and outliers",
+    "intent": "trends"
+  },
+  {
+    "text": "are there any anomalies",
+    "intent": "trends"
+  },
+  {
+    "text": "show me unusual values",
+    "intent": "trends"
+  },
+  {
+    "text": "detect outliers",
+    "intent": "trends"
+  },
+  {
+    "text": "what are the outliers",
+    "intent": "trends"
+  },
+  {
+    "text": "any spikes or drops",
+    "intent": "trends"
+  },
+  {
+    "text": "find weird data points",
+    "intent": "trends"
+  },
+  {
+    "text": "check for anomalies",
+    "intent": "trends"
+  },
+  {
+    "text": "what is the trend",
+    "intent": "trends"
+  },
+  {
+    "text": "period over period change",
+    "intent": "trends"
+  },
+  {
+    "text": "month over month trend",
+    "intent": "trends"
+  },
+  {
+    "text": "how has this changed over time",
+    "intent": "trends"
+  },
+  {
+    "text": "skew in distribution",
+    "intent": "trends"
+  },
+  {
+    "text": "data distribution",
+    "intent": "trends"
+  },
+  {
+    "text": "what is driving the change",
+    "intent": "trends"
+  },
+  {
+    "text": "find the spike",
+    "intent": "trends"
+  },
+  {
+    "text": "any unusual patterns",
+    "intent": "trends"
+  },
+  {
+    "text": "where are the outliers",
+    "intent": "trends"
+  },
+  {
+    "text": "trend analysis",
+    "intent": "trends"
+  },
+  {
+    "text": "show growth or decline",
+    "intent": "trends"
+  },
+  {
+    "text": "is this growing or shrinking",
+    "intent": "trends"
+  },
+  {
+    "text": "show me where things went wrong",
+    "intent": "trends"
+  },
+  {
+    "text": "what changed recently",
+    "intent": "trends"
+  },
+  {
+    "text": "any sudden jumps in the data",
+    "intent": "trends"
+  },
+  {
+    "text": "is there a pattern here",
+    "intent": "trends"
+  },
+  {
+    "text": "what is the total revenue",
+    "intent": "aggregation"
+  },
+  {
+    "text": "sum of sales",
+    "intent": "aggregation"
+  },
+  {
+    "text": "how many rows are there",
+    "intent": "aggregation"
+  },
+  {
+    "text": "count the records",
+    "intent": "aggregation"
+  },
+  {
+    "text": "total number of entries",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what is the maximum value",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what is the minimum",
+    "intent": "aggregation"
+  },
+  {
+    "text": "how many records",
+    "intent": "aggregation"
+  },
+  {
+    "text": "give me the total",
+    "intent": "aggregation"
+  },
+  {
+    "text": "aggregate sales",
+    "intent": "aggregation"
+  },
+  {
+    "text": "overall sum",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what does the revenue add up to",
+    "intent": "aggregation"
+  },
+  {
+    "text": "total cost",
+    "intent": "aggregation"
+  },
+  {
+    "text": "combined total",
+    "intent": "aggregation"
+  },
+  {
+    "text": "how much in total",
+    "intent": "aggregation"
+  },
+  {
+    "text": "biggest number",
+    "intent": "aggregation"
+  },
+  {
+    "text": "smallest value",
+    "intent": "aggregation"
+  },
+  {
+    "text": "row count",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what is the avg cost",
+    "intent": "aggregation"
+  },
+  {
+    "text": "overall average sales",
+    "intent": "aggregation"
+  },
+  {
+    "text": "add up all the sales",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what is the grand total",
+    "intent": "aggregation"
+  },
+  {
+    "text": "how big is this dataset",
+    "intent": "aggregation"
+  },
+  {
+    "text": "tally the revenue",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what is the peak value",
+    "intent": "aggregation"
+  },
+  {
+    "text": "show me the top 5",
+    "intent": "top_n"
+  },
+  {
+    "text": "top 10 performing records",
+    "intent": "top_n"
+  },
+  {
+    "text": "who are the top performers",
+    "intent": "top_n"
+  },
+  {
+    "text": "best 5 by revenue",
+    "intent": "top_n"
+  },
+  {
+    "text": "show the bottom 3",
+    "intent": "top_n"
+  },
+  {
+    "text": "lowest 5 records",
+    "intent": "top_n"
+  },
+  {
+    "text": "worst performers",
+    "intent": "top_n"
+  },
+  {
+    "text": "rank by sales",
+    "intent": "top_n"
+  },
+  {
+    "text": "highest revenue entries",
+    "intent": "top_n"
+  },
+  {
+    "text": "top 3 categories",
+    "intent": "top_n"
+  },
+  {
+    "text": "show top 20 rows",
+    "intent": "top_n"
+  },
+  {
+    "text": "bottom 10 by cost",
+    "intent": "top_n"
+  },
+  {
+    "text": "largest 5 values",
+    "intent": "top_n"
+  },
+  {
+    "text": "smallest 10 entries",
+    "intent": "top_n"
+  },
+  {
+    "text": "who is performing best",
+    "intent": "top_n"
+  },
+  {
+    "text": "which are the worst 5",
+    "intent": "top_n"
+  },
+  {
+    "text": "show me the leading records",
+    "intent": "top_n"
+  },
+  {
+    "text": "top performers",
+    "intent": "top_n"
+  },
+  {
+    "text": "first 5 by profit",
+    "intent": "top_n"
+  },
+  {
+    "text": "last 5 records",
+    "intent": "top_n"
+  },
+  {
+    "text": "who is number one",
+    "intent": "top_n"
+  },
+  {
+    "text": "show me the winners",
+    "intent": "top_n"
+  },
+  {
+    "text": "what are the top earners",
+    "intent": "top_n"
+  },
+  {
+    "text": "rank everything by profit",
+    "intent": "top_n"
+  },
+  {
+    "text": "who is at the bottom",
+    "intent": "top_n"
+  },
+  {
+    "text": "compare sales by region",
+    "intent": "comparison"
+  },
+  {
+    "text": "revenue by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "breakdown by department",
+    "intent": "comparison"
+  },
+  {
+    "text": "which region performs best",
+    "intent": "comparison"
+  },
+  {
+    "text": "group by product",
+    "intent": "comparison"
+  },
+  {
+    "text": "split by country",
+    "intent": "comparison"
+  },
+  {
+    "text": "sales versus cost",
+    "intent": "comparison"
+  },
+  {
+    "text": "compare these two columns",
+    "intent": "comparison"
+  },
+  {
+    "text": "revenue vs expenses",
+    "intent": "comparison"
+  },
+  {
+    "text": "which category has most sales",
+    "intent": "comparison"
+  },
+  {
+    "text": "how does each department compare",
+    "intent": "comparison"
+  },
+  {
+    "text": "break it down by region",
+    "intent": "comparison"
+  },
+  {
+    "text": "show performance by segment",
+    "intent": "comparison"
+  },
+  {
+    "text": "compare all categories",
+    "intent": "comparison"
+  },
+  {
+    "text": "side by side comparison",
+    "intent": "comparison"
+  },
+  {
+    "text": "revenue versus profit by region",
+    "intent": "comparison"
+  },
+  {
+    "text": "which area is best",
+    "intent": "comparison"
+  },
+  {
+    "text": "ranking by department",
+    "intent": "comparison"
+  },
+  {
+    "text": "compare product lines",
+    "intent": "comparison"
+  },
+  {
+    "text": "group sales by type",
+    "intent": "comparison"
+  },
+  {
+    "text": "how do regions stack up",
+    "intent": "comparison"
+  },
+  {
+    "text": "which product is winning",
+    "intent": "comparison"
+  },
+  {
+    "text": "contrast north vs south",
+    "intent": "comparison"
+  },
+  {
+    "text": "who outperforms the others",
+    "intent": "comparison"
+  },
+  {
+    "text": "give me a league table",
+    "intent": "comparison"
+  },
+  {
+    "text": "filter by region north",
+    "intent": "filter"
+  },
+  {
+    "text": "show rows where status is active",
+    "intent": "filter"
+  },
+  {
+    "text": "only show sales greater than 1000",
+    "intent": "filter"
+  },
+  {
+    "text": "where category is electronics",
+    "intent": "filter"
+  },
+  {
+    "text": "filter by country equals usa",
+    "intent": "filter"
+  },
+  {
+    "text": "show me only the completed orders",
+    "intent": "filter"
+  },
+  {
+    "text": "filter rows where profit is negative",
+    "intent": "filter"
+  },
+  {
+    "text": "display entries where region is west",
+    "intent": "filter"
+  },
+  {
+    "text": "where department equals marketing",
+    "intent": "filter"
+  },
+  {
+    "text": "only active records",
+    "intent": "filter"
+  },
+  {
+    "text": "show where sales equals 500",
+    "intent": "filter"
+  },
+  {
+    "text": "filter the data by type",
+    "intent": "filter"
+  },
+  {
+    "text": "isolate rows with status pending",
+    "intent": "filter"
+  },
+  {
+    "text": "show only q1 data",
+    "intent": "filter"
+  },
+  {
+    "text": "filter by year 2023",
+    "intent": "filter"
+  },
+  {
+    "text": "where cost exceeds budget",
+    "intent": "filter"
+  },
+  {
+    "text": "show rows matching criteria",
+    "intent": "filter"
+  },
+  {
+    "text": "find records where revenue is zero",
+    "intent": "filter"
+  },
+  {
+    "text": "filter to high value customers",
+    "intent": "filter"
+  },
+  {
+    "text": "only show rows where flag is true",
+    "intent": "filter"
+  },
+  {
+    "text": "i only want to see europe",
+    "intent": "filter"
+  },
+  {
+    "text": "exclude the null rows",
+    "intent": "filter"
+  },
+  {
+    "text": "narrow it down to q4",
+    "intent": "filter"
+  },
+  {
+    "text": "show me just the active ones",
+    "intent": "filter"
+  },
+  {
+    "text": "pull out the high value accounts",
+    "intent": "filter"
+  },
+  {
+    "text": "show me a chart",
+    "intent": "chart"
+  },
+  {
+    "text": "create a bar chart",
+    "intent": "chart"
+  },
+  {
+    "text": "plot revenue by month",
+    "intent": "chart"
+  },
+  {
+    "text": "visualize the data",
+    "intent": "chart"
+  },
+  {
+    "text": "make a line graph",
+    "intent": "chart"
+  },
+  {
+    "text": "draw a pie chart",
+    "intent": "chart"
+  },
+  {
+    "text": "scatter plot of sales vs cost",
+    "intent": "chart"
+  },
+  {
+    "text": "graph the trend",
+    "intent": "chart"
+  },
+  {
+    "text": "plot this as an area chart",
+    "intent": "chart"
+  },
+  {
+    "text": "generate a visualization",
+    "intent": "chart"
+  },
+  {
+    "text": "show me a graph",
+    "intent": "chart"
+  },
+  {
+    "text": "chart the categories",
+    "intent": "chart"
+  },
+  {
+    "text": "plot by region",
+    "intent": "chart"
+  },
+  {
+    "text": "visualize performance",
+    "intent": "chart"
+  },
+  {
+    "text": "bar graph of revenue",
+    "intent": "chart"
+  },
+  {
+    "text": "make a chart of this",
+    "intent": "chart"
+  },
+  {
+    "text": "show graphically",
+    "intent": "chart"
+  },
+  {
+    "text": "create a visualization",
+    "intent": "chart"
+  },
+  {
+    "text": "i want to see a chart",
+    "intent": "chart"
+  },
+  {
+    "text": "plot the distribution",
+    "intent": "chart"
+  },
+  {
+    "text": "draw me something visual",
+    "intent": "chart"
+  },
+  {
+    "text": "put this in a graph",
+    "intent": "chart"
+  },
+  {
+    "text": "i want a visual of the sales",
+    "intent": "chart"
+  },
+  {
+    "text": "can you chart the trend",
+    "intent": "chart"
+  },
+  {
+    "text": "give me a visual breakdown",
+    "intent": "chart"
+  },
+  {
+    "text": "predict future sales",
+    "intent": "regression"
+  },
+  {
+    "text": "run a linear regression",
+    "intent": "regression"
+  },
+  {
+    "text": "forecast revenue",
+    "intent": "regression"
+  },
+  {
+    "text": "show me the trendline",
+    "intent": "regression"
+  },
+  {
+    "text": "line of best fit for cost",
+    "intent": "regression"
+  },
+  {
+    "text": "regression of profit on sales",
+    "intent": "regression"
+  },
+  {
+    "text": "is there a linear relationship",
+    "intent": "regression"
+  },
+  {
+    "text": "predict based on current data",
+    "intent": "regression"
+  },
+  {
+    "text": "can you forecast next quarter",
+    "intent": "regression"
+  },
+  {
+    "text": "run a forecast model",
+    "intent": "regression"
+  },
+  {
+    "text": "fit a regression model",
+    "intent": "regression"
+  },
+  {
+    "text": "what will sales be next month",
+    "intent": "regression"
+  },
+  {
+    "text": "projection for revenue",
+    "intent": "regression"
+  },
+  {
+    "text": "show predicted trend",
+    "intent": "regression"
+  },
+  {
+    "text": "trend forecasting",
+    "intent": "regression"
+  },
+  {
+    "text": "extrapolate the data",
+    "intent": "regression"
+  },
+  {
+    "text": "regression analysis",
+    "intent": "regression"
+  },
+  {
+    "text": "predict using linear model",
+    "intent": "regression"
+  },
+  {
+    "text": "what does the trend suggest",
+    "intent": "regression"
+  },
+  {
+    "text": "future projection",
+    "intent": "regression"
+  },
+  {
+    "text": "where is revenue heading",
+    "intent": "regression"
+  },
+  {
+    "text": "model the growth trajectory",
+    "intent": "regression"
+  },
+  {
+    "text": "what does the data predict",
+    "intent": "regression"
+  },
+  {
+    "text": "fit a line through this",
+    "intent": "regression"
+  },
+  {
+    "text": "what will next month look like",
+    "intent": "regression"
+  },
+  {
+    "text": "run a cluster analysis",
+    "intent": "clustering"
+  },
+  {
+    "text": "segment the customers",
+    "intent": "clustering"
+  },
+  {
+    "text": "group similar records",
+    "intent": "clustering"
+  },
+  {
+    "text": "run kmeans clustering",
+    "intent": "clustering"
+  },
+  {
+    "text": "find natural groups in data",
+    "intent": "clustering"
+  },
+  {
+    "text": "cluster this dataset",
+    "intent": "clustering"
+  },
+  {
+    "text": "segment by behaviour",
+    "intent": "clustering"
+  },
+  {
+    "text": "identify customer segments",
+    "intent": "clustering"
+  },
+  {
+    "text": "run segmentation",
+    "intent": "clustering"
+  },
+  {
+    "text": "find clusters",
+    "intent": "clustering"
+  },
+  {
+    "text": "how many segments are there",
+    "intent": "clustering"
+  },
+  {
+    "text": "group the data automatically",
+    "intent": "clustering"
+  },
+  {
+    "text": "cluster into 3 groups",
+    "intent": "clustering"
+  },
+  {
+    "text": "k means on sales data",
+    "intent": "clustering"
+  },
+  {
+    "text": "unsupervised grouping",
+    "intent": "clustering"
+  },
+  {
+    "text": "segment by value",
+    "intent": "clustering"
+  },
+  {
+    "text": "identify natural segments",
+    "intent": "clustering"
+  },
+  {
+    "text": "cluster into buckets",
+    "intent": "clustering"
+  },
+  {
+    "text": "run ml segmentation",
+    "intent": "clustering"
+  },
+  {
+    "text": "find patterns in groups",
+    "intent": "clustering"
+  },
+  {
+    "text": "put similar rows together",
+    "intent": "clustering"
+  },
+  {
+    "text": "find me the customer types",
+    "intent": "clustering"
+  },
+  {
+    "text": "auto group this data",
+    "intent": "clustering"
+  },
+  {
+    "text": "what patterns exist in this",
+    "intent": "clustering"
+  },
+  {
+    "text": "separate this into buckets",
+    "intent": "clustering"
+  },
+  {
+    "text": "tell me about the revenue column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "analyze the sales column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "deep dive on profit",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "what does the region column look like",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "column breakdown for cost",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "describe the date column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "inspect the category column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "what values are in status",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "column metrics for quantity",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "how is revenue distributed",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "breakdown of the country field",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "what is in the name column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "explore the price column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "column details for discount",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "stats for the units column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "profile the age column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "what is the spread of values in score",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "column level analysis",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "examine the id column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "detailed look at the amount field",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "tell me about profit",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "tell me about the sales field",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "tell me about cost column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "tell me about revenue field",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "tell me about this column",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "what is going on with profit",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "break down the sales column for me",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "zoom in on the revenue field",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "give me the full picture of cost",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "what does the quantity column tell us",
+    "intent": "column_analysis"
+  },
+  {
+    "text": "show me the values in sales",
+    "intent": "show_column"
+  },
+  {
+    "text": "display the region column",
+    "intent": "show_column"
+  },
+  {
+    "text": "list all values in category",
+    "intent": "show_column"
+  },
+  {
+    "text": "print the name column",
+    "intent": "show_column"
+  },
+  {
+    "text": "give me all entries in status",
+    "intent": "show_column"
+  },
+  {
+    "text": "show column data for cost",
+    "intent": "show_column"
+  },
+  {
+    "text": "what are the values in country",
+    "intent": "show_column"
+  },
+  {
+    "text": "display entries in the date column",
+    "intent": "show_column"
+  },
+  {
+    "text": "show me column content",
+    "intent": "show_column"
+  },
+  {
+    "text": "list the department column",
+    "intent": "show_column"
+  },
+  {
+    "text": "show row 0",
+    "intent": "show_row"
+  },
+  {
+    "text": "display row 5",
+    "intent": "show_row"
+  },
+  {
+    "text": "give me row 12",
+    "intent": "show_row"
+  },
+  {
+    "text": "what is in row 3",
+    "intent": "show_row"
+  },
+  {
+    "text": "fetch row number 7",
+    "intent": "show_row"
+  },
+  {
+    "text": "print row 100",
+    "intent": "show_row"
+  },
+  {
+    "text": "get row 42",
+    "intent": "show_row"
+  },
+  {
+    "text": "show me record at index 9",
+    "intent": "show_row"
+  },
+  {
+    "text": "view row 1",
+    "intent": "show_row"
+  },
+  {
+    "text": "look at row 50",
+    "intent": "show_row"
+  },
+  {
+    "text": "hello",
+    "intent": "greeting"
+  },
+  {
+    "text": "hi there",
+    "intent": "greeting"
+  },
+  {
+    "text": "hey",
+    "intent": "greeting"
+  },
+  {
+    "text": "good morning",
+    "intent": "greeting"
+  },
+  {
+    "text": "howdy",
+    "intent": "greeting"
+  },
+  {
+    "text": "yo",
+    "intent": "greeting"
+  },
+  {
+    "text": "what is up",
+    "intent": "greeting"
+  },
+  {
+    "text": "greetings",
+    "intent": "greeting"
+  },
+  {
+    "text": "sup",
+    "intent": "greeting"
+  },
+  {
+    "text": "hiya",
+    "intent": "greeting"
+  },
+  {
+    "text": "good afternoon",
+    "intent": "greeting"
+  },
+  {
+    "text": "morning",
+    "intent": "greeting"
+  },
+  {
+    "text": "hi stratify",
+    "intent": "greeting"
+  },
+  {
+    "text": "hey assistant",
+    "intent": "greeting"
+  },
+  {
+    "text": "what is going on",
+    "intent": "greeting"
+  },
+  {
+    "text": "help",
+    "intent": "help"
+  },
+  {
+    "text": "what can you do",
+    "intent": "help"
+  },
+  {
+    "text": "show me your capabilities",
+    "intent": "help"
+  },
+  {
+    "text": "how do i use this",
+    "intent": "help"
+  },
+  {
+    "text": "what are the features",
+    "intent": "help"
+  },
+  {
+    "text": "who are you",
+    "intent": "help"
+  },
+  {
+    "text": "what is stratify",
+    "intent": "help"
+  },
+  {
+    "text": "guide me",
+    "intent": "help"
+  },
+  {
+    "text": "how does this work",
+    "intent": "help"
+  },
+  {
+    "text": "list available commands",
+    "intent": "help"
+  },
+  {
+    "text": "what can you do for me",
+    "intent": "help"
+  },
+  {
+    "text": "what are your capabilities",
+    "intent": "help"
+  },
+  {
+    "text": "what functions do you support",
+    "intent": "help"
+  },
+  {
+    "text": "can you show me what you can do",
+    "intent": "help"
+  },
+  {
+    "text": "how do you think",
+    "intent": "meta"
+  },
+  {
+    "text": "explain your logic",
+    "intent": "meta"
+  },
+  {
+    "text": "how does the ai work",
+    "intent": "meta"
+  },
+  {
+    "text": "what model are you using",
+    "intent": "meta"
+  },
+  {
+    "text": "explain your analysis pipeline",
+    "intent": "meta"
+  },
+  {
+    "text": "how do you detect outliers",
+    "intent": "meta"
+  },
+  {
+    "text": "what algorithm do you use",
+    "intent": "meta"
+  },
+  {
+    "text": "show me how you process data",
+    "intent": "meta"
+  },
+  {
+    "text": "how are insights generated",
+    "intent": "meta"
+  },
+  {
+    "text": "walk me through your reasoning",
+    "intent": "meta"
+  },
+  {
+    "text": "thanks",
+    "intent": "farewell"
+  },
+  {
+    "text": "thank you",
+    "intent": "farewell"
+  },
+  {
+    "text": "cheers",
+    "intent": "farewell"
+  },
+  {
+    "text": "great job",
+    "intent": "farewell"
+  },
+  {
+    "text": "that is awesome",
+    "intent": "farewell"
+  },
+  {
+    "text": "perfect",
+    "intent": "farewell"
+  },
+  {
+    "text": "bye",
+    "intent": "farewell"
+  },
+  {
+    "text": "done for now",
+    "intent": "farewell"
+  },
+  {
+    "text": "all good",
+    "intent": "farewell"
+  },
+  {
+    "text": "cool thanks",
+    "intent": "farewell"
+  },
+  {
+    "text": "all done",
+    "intent": "farewell"
+  },
+  {
+    "text": "that is all i needed",
+    "intent": "farewell"
+  },
+  {
+    "text": "good work",
+    "intent": "farewell"
+  },
+  {
+    "text": "nice one",
+    "intent": "farewell"
+  },
+  {
+    "text": "see you later",
+    "intent": "farewell"
+  },
+  {
+    "text": "show column 0",
+    "intent": "show_column"
+  },
+  {
+    "text": "display column 5",
+    "intent": "show_column"
+  },
+  {
+    "text": "give me column 2",
+    "intent": "show_column"
+  },
+  {
+    "text": "print column 3",
+    "intent": "show_column"
+  },
+  {
+    "text": "what is in column 7",
+    "intent": "show_column"
+  },
+  {
+    "text": "view column 1",
+    "intent": "show_column"
+  },
+  {
+    "text": "look at column 4",
+    "intent": "show_column"
+  },
+  {
+    "text": "show me column number 6",
+    "intent": "show_column"
+  },
+  {
+    "text": "display column index 8",
+    "intent": "show_column"
+  },
+  {
+    "text": "what is in column 9",
+    "intent": "show_column"
+  },
+  {
+    "text": "find records with target greater than 50",
+    "intent": "filter"
+  },
+  {
+    "text": "grand total for sex",
+    "intent": "aggregation"
+  },
+  {
+    "text": "display row 84",
+    "intent": "show_row"
+  },
+  {
+    "text": "guide me through the tool",
+    "intent": "help"
+  },
+  {
+    "text": "where thal equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "list column cost",
+    "intent": "show_column"
+  },
+  {
+    "text": "see you later alligator",
+    "intent": "farewell"
+  },
+  {
+    "text": "what are the instructions",
+    "intent": "help"
+  },
+  {
+    "text": "predict sales using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "explain your neural network logic",
+    "intent": "meta"
+  },
+  {
+    "text": "hey there buddy",
+    "intent": "greeting"
+  },
+  {
+    "text": "show oldpeak vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "cluster the data based on ca",
+    "intent": "clustering"
+  },
+  {
+    "text": "aggregate the values of profit",
+    "intent": "aggregation"
+  },
+  {
+    "text": "awesome work thanks",
+    "intent": "farewell"
+  },
+  {
+    "text": "filter data by chol",
+    "intent": "filter"
+  },
+  {
+    "text": "top 10 rows for fbs",
+    "intent": "top_n"
+  },
+  {
+    "text": "run a linear regression for fbs",
+    "intent": "regression"
+  },
+  {
+    "text": "show dataset summary for sex",
+    "intent": "overview"
+  },
+  {
+    "text": "help me analyze",
+    "intent": "help"
+  },
+  {
+    "text": "forecast the values of oldpeak",
+    "intent": "regression"
+  },
+  {
+    "text": "sum of ca",
+    "intent": "aggregation"
+  },
+  {
+    "text": "comparison of thal by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "what features are available",
+    "intent": "help"
+  },
+  {
+    "text": "show column exang",
+    "intent": "show_column"
+  },
+  {
+    "text": "where cp equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "how does intent routing work",
+    "intent": "meta"
+  },
+  {
+    "text": "side by side look at fbs",
+    "intent": "comparison"
+  },
+  {
+    "text": "sum of slope",
+    "intent": "aggregation"
+  },
+  {
+    "text": "show thalach vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "how do I use this application",
+    "intent": "help"
+  },
+  {
+    "text": "highest ranked by thal",
+    "intent": "top_n"
+  },
+  {
+    "text": "explain the keyword system mechanism",
+    "intent": "meta"
+  },
+  {
+    "text": "show dataset summary for restecg",
+    "intent": "overview"
+  },
+  {
+    "text": "hello server",
+    "intent": "greeting"
+  },
+  {
+    "text": "extract index 185",
+    "intent": "show_row"
+  },
+  {
+    "text": "what do we have in date",
+    "intent": "overview"
+  },
+  {
+    "text": "isolate rows for fbs",
+    "intent": "filter"
+  },
+  {
+    "text": "detect spikes in date",
+    "intent": "trends"
+  },
+  {
+    "text": "show the top entries of ca",
+    "intent": "top_n"
+  },
+  {
+    "text": "only show rows where restecg is high",
+    "intent": "filter"
+  },
+  {
+    "text": "subset the data based on sales",
+    "intent": "filter"
+  },
+  {
+    "text": "grand total for cost",
+    "intent": "aggregation"
+  },
+  {
+    "text": "identify outliers in target",
+    "intent": "trends"
+  },
+  {
+    "text": "show the top entries of target",
+    "intent": "top_n"
+  },
+  {
+    "text": "can we predict age based on age",
+    "intent": "regression"
+  },
+  {
+    "text": "sort by oldpeak descending",
+    "intent": "top_n"
+  },
+  {
+    "text": "side by side look at target",
+    "intent": "comparison"
+  },
+  {
+    "text": "give me a summary of fbs",
+    "intent": "overview"
+  },
+  {
+    "text": "extract column thal",
+    "intent": "show_column"
+  },
+  {
+    "text": "number of rows with customer_id",
+    "intent": "aggregation"
+  },
+  {
+    "text": "provide an overview for oldpeak",
+    "intent": "overview"
+  },
+  {
+    "text": "yo bot",
+    "intent": "greeting"
+  },
+  {
+    "text": "walk me through your brain execution",
+    "intent": "meta"
+  },
+  {
+    "text": "print column oldpeak",
+    "intent": "show_column"
+  },
+  {
+    "text": "filter data by thal",
+    "intent": "filter"
+  },
+  {
+    "text": "how many records have fbs",
+    "intent": "aggregation"
+  },
+  {
+    "text": "find natural groupings for sales",
+    "intent": "clustering"
+  },
+  {
+    "text": "describe the columns in profit",
+    "intent": "overview"
+  },
+  {
+    "text": "top 10 rows for trestbps",
+    "intent": "top_n"
+  },
+  {
+    "text": "done for today",
+    "intent": "farewell"
+  },
+  {
+    "text": "print row 165",
+    "intent": "show_row"
+  },
+  {
+    "text": "good morning stratify",
+    "intent": "greeting"
+  },
+  {
+    "text": "list column fbs",
+    "intent": "show_column"
+  },
+  {
+    "text": "thank you so much",
+    "intent": "farewell"
+  },
+  {
+    "text": "comparison of ca by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "perform cluster analysis on sex",
+    "intent": "clustering"
+  },
+  {
+    "text": "what insights are in target",
+    "intent": "overview"
+  },
+  {
+    "text": "line of best fit for sex",
+    "intent": "regression"
+  },
+  {
+    "text": "fetch record number 192",
+    "intent": "show_row"
+  },
+  {
+    "text": "explain the dataset sex",
+    "intent": "overview"
+  },
+  {
+    "text": "what do we have in restecg",
+    "intent": "overview"
+  },
+  {
+    "text": "visualize fbs as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "list column restecg",
+    "intent": "show_column"
+  },
+  {
+    "text": "explain the dataset profit",
+    "intent": "overview"
+  },
+  {
+    "text": "aggregate the values of age",
+    "intent": "aggregation"
+  },
+  {
+    "text": "find natural groupings for trestbps",
+    "intent": "clustering"
+  },
+  {
+    "text": "show the trendline for slope",
+    "intent": "trends"
+  },
+  {
+    "text": "run a linear regression for oldpeak",
+    "intent": "regression"
+  },
+  {
+    "text": "hi assistant",
+    "intent": "greeting"
+  },
+  {
+    "text": "side by side look at oldpeak",
+    "intent": "comparison"
+  },
+  {
+    "text": "difference between exang across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "show the top entries of trestbps",
+    "intent": "top_n"
+  },
+  {
+    "text": "filter by oldpeak",
+    "intent": "filter"
+  },
+  {
+    "text": "are there any anomalies in revenue",
+    "intent": "trends"
+  },
+  {
+    "text": "where trestbps equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "perform cluster analysis on date",
+    "intent": "clustering"
+  },
+  {
+    "text": "forecast the values of ca",
+    "intent": "regression"
+  },
+  {
+    "text": "contrast slope with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "view the profit column",
+    "intent": "show_column"
+  },
+  {
+    "text": "identify outliers in exang",
+    "intent": "trends"
+  },
+  {
+    "text": "get the contents of column sex",
+    "intent": "show_column"
+  },
+  {
+    "text": "run a linear regression for date",
+    "intent": "regression"
+  },
+  {
+    "text": "bottom 5 values of sex",
+    "intent": "top_n"
+  },
+  {
+    "text": "calculate the mean for customer_id",
+    "intent": "metrics"
+  },
+  {
+    "text": "get line number 82",
+    "intent": "show_row"
+  },
+  {
+    "text": "show row 375",
+    "intent": "show_row"
+  },
+  {
+    "text": "is there a pattern in date",
+    "intent": "trends"
+  },
+  {
+    "text": "overall profile of ca",
+    "intent": "overview"
+  },
+  {
+    "text": "perfect thank you",
+    "intent": "farewell"
+  },
+  {
+    "text": "count of trestbps",
+    "intent": "aggregation"
+  },
+  {
+    "text": "break down the structural metrics of profit",
+    "intent": "overview"
+  },
+  {
+    "text": "total value of thal",
+    "intent": "aggregation"
+  },
+  {
+    "text": "calculate the mean for restecg",
+    "intent": "metrics"
+  },
+  {
+    "text": "contrast fbs with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "howdy AI",
+    "intent": "greeting"
+  },
+  {
+    "text": "display row 252",
+    "intent": "show_row"
+  },
+  {
+    "text": "isolate rows for sales",
+    "intent": "filter"
+  },
+  {
+    "text": "show sex vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "fetch record number 398",
+    "intent": "show_row"
+  },
+  {
+    "text": "filter by thalach",
+    "intent": "filter"
+  },
+  {
+    "text": "lowest values in cost",
+    "intent": "top_n"
+  },
+  {
+    "text": "segment the patients using exang",
+    "intent": "clustering"
+  },
+  {
+    "text": "compare thal versus status",
+    "intent": "comparison"
+  },
+  {
+    "text": "grand total for customer_id",
+    "intent": "aggregation"
+  },
+  {
+    "text": "find records with date greater than 50",
+    "intent": "filter"
+  },
+  {
+    "text": "sort by target descending",
+    "intent": "top_n"
+  },
+  {
+    "text": "highest ranked by target",
+    "intent": "top_n"
+  },
+  {
+    "text": "show cost vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "greetings companion",
+    "intent": "greeting"
+  },
+  {
+    "text": "hello chatbot",
+    "intent": "greeting"
+  },
+  {
+    "text": "line of best fit for restecg",
+    "intent": "regression"
+  },
+  {
+    "text": "display row 197",
+    "intent": "show_row"
+  },
+  {
+    "text": "display row 150",
+    "intent": "show_row"
+  },
+  {
+    "text": "bottom 5 values of customer_id",
+    "intent": "top_n"
+  },
+  {
+    "text": "thanks for everything",
+    "intent": "farewell"
+  },
+  {
+    "text": "how do you process data",
+    "intent": "meta"
+  },
+  {
+    "text": "show chol vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "cluster the data based on exang",
+    "intent": "clustering"
+  },
+  {
+    "text": "what are the key metrics of sales",
+    "intent": "metrics"
+  },
+  {
+    "text": "view row 56",
+    "intent": "show_row"
+  },
+  {
+    "text": "average value of ca",
+    "intent": "metrics"
+  },
+  {
+    "text": "get line number 276",
+    "intent": "show_row"
+  },
+  {
+    "text": "line of best fit for thal",
+    "intent": "regression"
+  },
+  {
+    "text": "filter data by date",
+    "intent": "filter"
+  },
+  {
+    "text": "cumulative total of sex",
+    "intent": "aggregation"
+  },
+  {
+    "text": "segment the patients using trestbps",
+    "intent": "clustering"
+  },
+  {
+    "text": "find median of profit",
+    "intent": "metrics"
+  },
+  {
+    "text": "show stats for profit",
+    "intent": "metrics"
+  },
+  {
+    "text": "print column exang",
+    "intent": "show_column"
+  },
+  {
+    "text": "number of rows with thalach",
+    "intent": "aggregation"
+  },
+  {
+    "text": "side by side look at sex",
+    "intent": "comparison"
+  },
+  {
+    "text": "display row 298",
+    "intent": "show_row"
+  },
+  {
+    "text": "extract column thalach",
+    "intent": "show_column"
+  },
+  {
+    "text": "visualize thal as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "get line number 414",
+    "intent": "show_row"
+  },
+  {
+    "text": "extract column ca",
+    "intent": "show_column"
+  },
+  {
+    "text": "find median of fbs",
+    "intent": "metrics"
+  },
+  {
+    "text": "difference between restecg across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "what is the big picture of profit",
+    "intent": "overview"
+  },
+  {
+    "text": "cluster the data based on date",
+    "intent": "clustering"
+  },
+  {
+    "text": "average value of sales",
+    "intent": "metrics"
+  },
+  {
+    "text": "sort by ca descending",
+    "intent": "top_n"
+  },
+  {
+    "text": "difference between customer_id across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "cluster the data based on target",
+    "intent": "clustering"
+  },
+  {
+    "text": "sum of customer_id",
+    "intent": "aggregation"
+  },
+  {
+    "text": "perform cluster analysis on exang",
+    "intent": "clustering"
+  },
+  {
+    "text": "find the variance trend for customer_id",
+    "intent": "trends"
+  },
+  {
+    "text": "fetch record number 336",
+    "intent": "show_row"
+  },
+  {
+    "text": "what are the highest records of cp",
+    "intent": "top_n"
+  },
+  {
+    "text": "forecast the values of target",
+    "intent": "regression"
+  },
+  {
+    "text": "show column fbs",
+    "intent": "show_column"
+  },
+  {
+    "text": "sort by fbs descending",
+    "intent": "top_n"
+  },
+  {
+    "text": "modeled trend for profit",
+    "intent": "regression"
+  },
+  {
+    "text": "only show rows where sales is high",
+    "intent": "filter"
+  },
+  {
+    "text": "print row 185",
+    "intent": "show_row"
+  },
+  {
+    "text": "list all possible commands",
+    "intent": "help"
+  },
+  {
+    "text": "generate a bar graph of fbs",
+    "intent": "chart"
+  },
+  {
+    "text": "identify outliers in customer_id",
+    "intent": "trends"
+  },
+  {
+    "text": "side by side look at chol",
+    "intent": "comparison"
+  },
+  {
+    "text": "forecast the values of thal",
+    "intent": "regression"
+  },
+  {
+    "text": "segment the patients using cp",
+    "intent": "clustering"
+  },
+  {
+    "text": "show stats for thal",
+    "intent": "metrics"
+  },
+  {
+    "text": "overall profile of cp",
+    "intent": "overview"
+  },
+  {
+    "text": "print details about age",
+    "intent": "overview"
+  },
+  {
+    "text": "predict exang using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "print row 234",
+    "intent": "show_row"
+  },
+  {
+    "text": "get the contents of column ca",
+    "intent": "show_column"
+  },
+  {
+    "text": "what is the average date",
+    "intent": "metrics"
+  },
+  {
+    "text": "contrast exang with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "show age vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "aggregate the values of sales",
+    "intent": "aggregation"
+  },
+  {
+    "text": "segment the patients using sales",
+    "intent": "clustering"
+  },
+  {
+    "text": "cheers mate",
+    "intent": "farewell"
+  },
+  {
+    "text": "forecast the values of sex",
+    "intent": "regression"
+  },
+  {
+    "text": "cluster the data based on sales",
+    "intent": "clustering"
+  },
+  {
+    "text": "group columns into clusters for fbs",
+    "intent": "clustering"
+  },
+  {
+    "text": "sum of sex",
+    "intent": "aggregation"
+  },
+  {
+    "text": "run kmeans clustering on sex",
+    "intent": "clustering"
+  },
+  {
+    "text": "find natural groupings for ca",
+    "intent": "clustering"
+  },
+  {
+    "text": "print row 240",
+    "intent": "show_row"
+  },
+  {
+    "text": "filter by restecg",
+    "intent": "filter"
+  },
+  {
+    "text": "rank the data by cost",
+    "intent": "top_n"
+  },
+  {
+    "text": "view the cp column",
+    "intent": "show_column"
+  },
+  {
+    "text": "print column restecg",
+    "intent": "show_column"
+  },
+  {
+    "text": "modeled trend for chol",
+    "intent": "regression"
+  },
+  {
+    "text": "line of best fit for ca",
+    "intent": "regression"
+  },
+  {
+    "text": "give me descriptive statistics for age",
+    "intent": "metrics"
+  },
+  {
+    "text": "cumulative total of cost",
+    "intent": "aggregation"
+  },
+  {
+    "text": "show stats for slope",
+    "intent": "metrics"
+  },
+  {
+    "text": "display column sex",
+    "intent": "show_column"
+  },
+  {
+    "text": "plot a chart for chol",
+    "intent": "chart"
+  },
+  {
+    "text": "what insights are in cost",
+    "intent": "overview"
+  },
+  {
+    "text": "modeled trend for slope",
+    "intent": "regression"
+  },
+  {
+    "text": "what is the variance of restecg",
+    "intent": "metrics"
+  },
+  {
+    "text": "visualize cp as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "line of best fit for slope",
+    "intent": "regression"
+  },
+  {
+    "text": "get the contents of column cost",
+    "intent": "show_column"
+  },
+  {
+    "text": "cluster the data based on cp",
+    "intent": "clustering"
+  },
+  {
+    "text": "how many records have thalach",
+    "intent": "aggregation"
+  },
+  {
+    "text": "break down the structural metrics of age",
+    "intent": "overview"
+  },
+  {
+    "text": "how many records have age",
+    "intent": "aggregation"
+  },
+  {
+    "text": "where chol equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "show row 171",
+    "intent": "show_row"
+  },
+  {
+    "text": "perform cluster analysis on revenue",
+    "intent": "clustering"
+  },
+  {
+    "text": "cluster the data based on restecg",
+    "intent": "clustering"
+  },
+  {
+    "text": "difference between sex across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "difference between thal across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "predict ca using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "display row 152",
+    "intent": "show_row"
+  },
+  {
+    "text": "lowest values in thal",
+    "intent": "top_n"
+  },
+  {
+    "text": "break down the structural metrics of sex",
+    "intent": "overview"
+  },
+  {
+    "text": "perform cluster analysis on thalach",
+    "intent": "clustering"
+  },
+  {
+    "text": "graph the distribution of cost",
+    "intent": "chart"
+  },
+  {
+    "text": "calculate the mean for slope",
+    "intent": "metrics"
+  },
+  {
+    "text": "lowest values in age",
+    "intent": "top_n"
+  },
+  {
+    "text": "generate a bar graph of exang",
+    "intent": "chart"
+  },
+  {
+    "text": "isolate rows for target",
+    "intent": "filter"
+  },
+  {
+    "text": "forecast the values of date",
+    "intent": "regression"
+  },
+  {
+    "text": "bottom 5 values of restecg",
+    "intent": "top_n"
+  },
+  {
+    "text": "identify outliers in thal",
+    "intent": "trends"
+  },
+  {
+    "text": "average value of target",
+    "intent": "metrics"
+  },
+  {
+    "text": "only show rows where profit is high",
+    "intent": "filter"
+  },
+  {
+    "text": "bottom 5 values of trestbps",
+    "intent": "top_n"
+  },
+  {
+    "text": "list column thal",
+    "intent": "show_column"
+  },
+  {
+    "text": "show row 350",
+    "intent": "show_row"
+  },
+  {
+    "text": "run kmeans clustering on exang",
+    "intent": "clustering"
+  },
+  {
+    "text": "group columns into clusters for cp",
+    "intent": "clustering"
+  },
+  {
+    "text": "give me a summary of cost",
+    "intent": "overview"
+  },
+  {
+    "text": "display column profit",
+    "intent": "show_column"
+  },
+  {
+    "text": "extract rows where date matches criteria",
+    "intent": "filter"
+  },
+  {
+    "text": "describe the columns in ca",
+    "intent": "overview"
+  },
+  {
+    "text": "compare cp versus status",
+    "intent": "comparison"
+  },
+  {
+    "text": "find natural groupings for revenue",
+    "intent": "clustering"
+  },
+  {
+    "text": "draw a scatter plot for oldpeak",
+    "intent": "chart"
+  },
+  {
+    "text": "print details about profit",
+    "intent": "overview"
+  },
+  {
+    "text": "break down the structural metrics of thalach",
+    "intent": "overview"
+  },
+  {
+    "text": "group columns into clusters for sales",
+    "intent": "clustering"
+  },
+  {
+    "text": "detect spikes in fbs",
+    "intent": "trends"
+  },
+  {
+    "text": "what are the highest records of oldpeak",
+    "intent": "top_n"
+  },
+  {
+    "text": "are there any anomalies in target",
+    "intent": "trends"
+  },
+  {
+    "text": "extract index 272",
+    "intent": "show_row"
+  },
+  {
+    "text": "sort by sex descending",
+    "intent": "top_n"
+  },
+  {
+    "text": "extract index 402",
+    "intent": "show_row"
+  },
+  {
+    "text": "can we predict profit based on age",
+    "intent": "regression"
+  },
+  {
+    "text": "describe the columns in sex",
+    "intent": "overview"
+  },
+  {
+    "text": "show a graphical view of thal",
+    "intent": "chart"
+  },
+  {
+    "text": "filter by cp",
+    "intent": "filter"
+  },
+  {
+    "text": "extract index 247",
+    "intent": "show_row"
+  },
+  {
+    "text": "cluster the data based on revenue",
+    "intent": "clustering"
+  },
+  {
+    "text": "identify outliers in sales",
+    "intent": "trends"
+  },
+  {
+    "text": "are there any anomalies in trestbps",
+    "intent": "trends"
+  },
+  {
+    "text": "extract column exang",
+    "intent": "show_column"
+  },
+  {
+    "text": "draw a scatter plot for customer_id",
+    "intent": "chart"
+  },
+  {
+    "text": "count of revenue",
+    "intent": "aggregation"
+  },
+  {
+    "text": "comparison of target by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "find median of ca",
+    "intent": "metrics"
+  },
+  {
+    "text": "segment the patients using restecg",
+    "intent": "clustering"
+  },
+  {
+    "text": "fetch record number 71",
+    "intent": "show_row"
+  },
+  {
+    "text": "show stats for customer_id",
+    "intent": "metrics"
+  },
+  {
+    "text": "identify outliers in sex",
+    "intent": "trends"
+  },
+  {
+    "text": "visualize oldpeak as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "standard deviation of fbs",
+    "intent": "metrics"
+  },
+  {
+    "text": "what insights are in oldpeak",
+    "intent": "overview"
+  },
+  {
+    "text": "give me descriptive statistics for date",
+    "intent": "metrics"
+  },
+  {
+    "text": "get the contents of column profit",
+    "intent": "show_column"
+  },
+  {
+    "text": "print row 180",
+    "intent": "show_row"
+  },
+  {
+    "text": "fetch record number 269",
+    "intent": "show_row"
+  },
+  {
+    "text": "show row 134",
+    "intent": "show_row"
+  },
+  {
+    "text": "isolate rows for revenue",
+    "intent": "filter"
+  },
+  {
+    "text": "show column slope",
+    "intent": "show_column"
+  },
+  {
+    "text": "extract index 126",
+    "intent": "show_row"
+  },
+  {
+    "text": "print details about fbs",
+    "intent": "overview"
+  },
+  {
+    "text": "filter data by oldpeak",
+    "intent": "filter"
+  },
+  {
+    "text": "standard deviation of cp",
+    "intent": "metrics"
+  },
+  {
+    "text": "average value of chol",
+    "intent": "metrics"
+  },
+  {
+    "text": "bye now",
+    "intent": "farewell"
+  },
+  {
+    "text": "total value of slope",
+    "intent": "aggregation"
+  },
+  {
+    "text": "show the trendline for thal",
+    "intent": "trends"
+  },
+  {
+    "text": "subset the data based on customer_id",
+    "intent": "filter"
+  },
+  {
+    "text": "show column cp",
+    "intent": "show_column"
+  },
+  {
+    "text": "comparison of date by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "print row 192",
+    "intent": "show_row"
+  },
+  {
+    "text": "run kmeans clustering on oldpeak",
+    "intent": "clustering"
+  },
+  {
+    "text": "get line number 310",
+    "intent": "show_row"
+  },
+  {
+    "text": "plot a chart for sex",
+    "intent": "chart"
+  },
+  {
+    "text": "perform cluster analysis on trestbps",
+    "intent": "clustering"
+  },
+  {
+    "text": "display column restecg",
+    "intent": "show_column"
+  },
+  {
+    "text": "sum of date",
+    "intent": "aggregation"
+  },
+  {
+    "text": "give me descriptive statistics for profit",
+    "intent": "metrics"
+  },
+  {
+    "text": "isolate rows for oldpeak",
+    "intent": "filter"
+  },
+  {
+    "text": "overall profile of restecg",
+    "intent": "overview"
+  },
+  {
+    "text": "aggregate the values of thal",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what insights are in customer_id",
+    "intent": "overview"
+  },
+  {
+    "text": "aggregate the values of thalach",
+    "intent": "aggregation"
+  },
+  {
+    "text": "calculate the mean for date",
+    "intent": "metrics"
+  },
+  {
+    "text": "where age equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "find natural groupings for cost",
+    "intent": "clustering"
+  },
+  {
+    "text": "perform cluster analysis on slope",
+    "intent": "clustering"
+  },
+  {
+    "text": "can we predict ca based on age",
+    "intent": "regression"
+  },
+  {
+    "text": "show the top entries of thal",
+    "intent": "top_n"
+  },
+  {
+    "text": "give me a summary of sex",
+    "intent": "overview"
+  },
+  {
+    "text": "what are the key metrics of target",
+    "intent": "metrics"
+  },
+  {
+    "text": "show row 320",
+    "intent": "show_row"
+  },
+  {
+    "text": "what is the big picture of slope",
+    "intent": "overview"
+  },
+  {
+    "text": "extract index 380",
+    "intent": "show_row"
+  },
+  {
+    "text": "what are the key metrics of restecg",
+    "intent": "metrics"
+  },
+  {
+    "text": "extract index 62",
+    "intent": "show_row"
+  },
+  {
+    "text": "print column revenue",
+    "intent": "show_column"
+  },
+  {
+    "text": "find the variance trend for thalach",
+    "intent": "trends"
+  },
+  {
+    "text": "what do we have in profit",
+    "intent": "overview"
+  },
+  {
+    "text": "create a pie chart showing thal",
+    "intent": "chart"
+  },
+  {
+    "text": "contrast thal with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "compare ca versus status",
+    "intent": "comparison"
+  },
+  {
+    "text": "aggregate the values of slope",
+    "intent": "aggregation"
+  },
+  {
+    "text": "subset the data based on slope",
+    "intent": "filter"
+  },
+  {
+    "text": "run kmeans clustering on slope",
+    "intent": "clustering"
+  },
+  {
+    "text": "rank the data by sales",
+    "intent": "top_n"
+  },
+  {
+    "text": "comparison of restecg by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "difference between target across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "plot a chart for cp",
+    "intent": "chart"
+  },
+  {
+    "text": "run kmeans clustering on thal",
+    "intent": "clustering"
+  },
+  {
+    "text": "run a linear regression for chol",
+    "intent": "regression"
+  },
+  {
+    "text": "perform cluster analysis on profit",
+    "intent": "clustering"
+  },
+  {
+    "text": "side by side look at trestbps",
+    "intent": "comparison"
+  },
+  {
+    "text": "what are the highest records of chol",
+    "intent": "top_n"
+  },
+  {
+    "text": "show the trendline for fbs",
+    "intent": "trends"
+  },
+  {
+    "text": "segment the patients using thalach",
+    "intent": "clustering"
+  },
+  {
+    "text": "provide an overview for revenue",
+    "intent": "overview"
+  },
+  {
+    "text": "top 10 rows for thalach",
+    "intent": "top_n"
+  },
+  {
+    "text": "detect spikes in sex",
+    "intent": "trends"
+  },
+  {
+    "text": "show a graphical view of ca",
+    "intent": "chart"
+  },
+  {
+    "text": "show the trendline for oldpeak",
+    "intent": "trends"
+  },
+  {
+    "text": "isolate rows for slope",
+    "intent": "filter"
+  },
+  {
+    "text": "top 10 rows for age",
+    "intent": "top_n"
+  },
+  {
+    "text": "count of sales",
+    "intent": "aggregation"
+  },
+  {
+    "text": "display column age",
+    "intent": "show_column"
+  },
+  {
+    "text": "list column customer_id",
+    "intent": "show_column"
+  },
+  {
+    "text": "cumulative total of exang",
+    "intent": "aggregation"
+  },
+  {
+    "text": "are there any anomalies in ca",
+    "intent": "trends"
+  },
+  {
+    "text": "forecast the values of profit",
+    "intent": "regression"
+  },
+  {
+    "text": "find natural groupings for profit",
+    "intent": "clustering"
+  },
+  {
+    "text": "side by side look at slope",
+    "intent": "comparison"
+  },
+  {
+    "text": "segment the patients using target",
+    "intent": "clustering"
+  },
+  {
+    "text": "line of best fit for oldpeak",
+    "intent": "regression"
+  },
+  {
+    "text": "show the top entries of exang",
+    "intent": "top_n"
+  },
+  {
+    "text": "difference between slope across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "comparison of customer_id by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "get the contents of column oldpeak",
+    "intent": "show_column"
+  },
+  {
+    "text": "give me a summary of customer_id",
+    "intent": "overview"
+  },
+  {
+    "text": "detect spikes in restecg",
+    "intent": "trends"
+  },
+  {
+    "text": "number of rows with date",
+    "intent": "aggregation"
+  },
+  {
+    "text": "provide an overview for thal",
+    "intent": "overview"
+  },
+  {
+    "text": "where restecg equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "view the target column",
+    "intent": "show_column"
+  },
+  {
+    "text": "run a linear regression for cp",
+    "intent": "regression"
+  },
+  {
+    "text": "show the trendline for sales",
+    "intent": "trends"
+  },
+  {
+    "text": "comparison of cp by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "perform cluster analysis on cost",
+    "intent": "clustering"
+  },
+  {
+    "text": "run kmeans clustering on trestbps",
+    "intent": "clustering"
+  },
+  {
+    "text": "print row 239",
+    "intent": "show_row"
+  },
+  {
+    "text": "show dataset summary for exang",
+    "intent": "overview"
+  },
+  {
+    "text": "is there a pattern in chol",
+    "intent": "trends"
+  },
+  {
+    "text": "view row 166",
+    "intent": "show_row"
+  },
+  {
+    "text": "show row 341",
+    "intent": "show_row"
+  },
+  {
+    "text": "highest ranked by revenue",
+    "intent": "top_n"
+  },
+  {
+    "text": "create a pie chart showing trestbps",
+    "intent": "chart"
+  },
+  {
+    "text": "compare age versus status",
+    "intent": "comparison"
+  },
+  {
+    "text": "give me descriptive statistics for slope",
+    "intent": "metrics"
+  },
+  {
+    "text": "draw a scatter plot for trestbps",
+    "intent": "chart"
+  },
+  {
+    "text": "is there a pattern in ca",
+    "intent": "trends"
+  },
+  {
+    "text": "calculate the mean for age",
+    "intent": "metrics"
+  },
+  {
+    "text": "find the variance trend for oldpeak",
+    "intent": "trends"
+  },
+  {
+    "text": "give me descriptive statistics for exang",
+    "intent": "metrics"
+  },
+  {
+    "text": "line of best fit for revenue",
+    "intent": "regression"
+  },
+  {
+    "text": "what are the key metrics of revenue",
+    "intent": "metrics"
+  },
+  {
+    "text": "plot a chart for profit",
+    "intent": "chart"
+  },
+  {
+    "text": "list column chol",
+    "intent": "show_column"
+  },
+  {
+    "text": "highest ranked by sex",
+    "intent": "top_n"
+  },
+  {
+    "text": "what is the average sex",
+    "intent": "metrics"
+  },
+  {
+    "text": "plot a chart for date",
+    "intent": "chart"
+  },
+  {
+    "text": "run a linear regression for exang",
+    "intent": "regression"
+  },
+  {
+    "text": "is there a pattern in thal",
+    "intent": "trends"
+  },
+  {
+    "text": "show thal vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "is there a pattern in target",
+    "intent": "trends"
+  },
+  {
+    "text": "give me descriptive statistics for oldpeak",
+    "intent": "metrics"
+  },
+  {
+    "text": "subset the data based on date",
+    "intent": "filter"
+  },
+  {
+    "text": "overall profile of date",
+    "intent": "overview"
+  },
+  {
+    "text": "view the slope column",
+    "intent": "show_column"
+  },
+  {
+    "text": "what are the key metrics of thalach",
+    "intent": "metrics"
+  },
+  {
+    "text": "bottom 5 values of oldpeak",
+    "intent": "top_n"
+  },
+  {
+    "text": "break down the structural metrics of revenue",
+    "intent": "overview"
+  },
+  {
+    "text": "cluster the data based on thalach",
+    "intent": "clustering"
+  },
+  {
+    "text": "display column thalach",
+    "intent": "show_column"
+  },
+  {
+    "text": "show restecg vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "are there any anomalies in fbs",
+    "intent": "trends"
+  },
+  {
+    "text": "forecast the values of exang",
+    "intent": "regression"
+  },
+  {
+    "text": "highest ranked by ca",
+    "intent": "top_n"
+  },
+  {
+    "text": "how many records have thal",
+    "intent": "aggregation"
+  },
+  {
+    "text": "highest ranked by oldpeak",
+    "intent": "top_n"
+  },
+  {
+    "text": "break down the structural metrics of restecg",
+    "intent": "overview"
+  },
+  {
+    "text": "find records with thalach greater than 50",
+    "intent": "filter"
+  },
+  {
+    "text": "can you summarize cp",
+    "intent": "overview"
+  },
+  {
+    "text": "modeled trend for exang",
+    "intent": "regression"
+  },
+  {
+    "text": "run kmeans clustering on customer_id",
+    "intent": "clustering"
+  },
+  {
+    "text": "detect spikes in cost",
+    "intent": "trends"
+  },
+  {
+    "text": "extract rows where exang matches criteria",
+    "intent": "filter"
+  },
+  {
+    "text": "show the top entries of thalach",
+    "intent": "top_n"
+  },
+  {
+    "text": "show target vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "aggregate the values of target",
+    "intent": "aggregation"
+  },
+  {
+    "text": "extract index 425",
+    "intent": "show_row"
+  },
+  {
+    "text": "give me descriptive statistics for sex",
+    "intent": "metrics"
+  },
+  {
+    "text": "graph the distribution of trestbps",
+    "intent": "chart"
+  },
+  {
+    "text": "perform cluster analysis on ca",
+    "intent": "clustering"
+  },
+  {
+    "text": "count of chol",
+    "intent": "aggregation"
+  },
+  {
+    "text": "side by side look at profit",
+    "intent": "comparison"
+  },
+  {
+    "text": "bottom 5 values of target",
+    "intent": "top_n"
+  },
+  {
+    "text": "line of best fit for exang",
+    "intent": "regression"
+  },
+  {
+    "text": "show row 234",
+    "intent": "show_row"
+  },
+  {
+    "text": "generate a bar graph of profit",
+    "intent": "chart"
+  },
+  {
+    "text": "line of best fit for age",
+    "intent": "regression"
+  },
+  {
+    "text": "can you summarize restecg",
+    "intent": "overview"
+  },
+  {
+    "text": "show column ca",
+    "intent": "show_column"
+  },
+  {
+    "text": "print details about cost",
+    "intent": "overview"
+  },
+  {
+    "text": "extract index 462",
+    "intent": "show_row"
+  },
+  {
+    "text": "show profit vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "difference between date across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "contrast profit with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "get the contents of column age",
+    "intent": "show_column"
+  },
+  {
+    "text": "chart the relation of profit",
+    "intent": "chart"
+  },
+  {
+    "text": "are there any anomalies in sex",
+    "intent": "trends"
+  },
+  {
+    "text": "what insights are in sex",
+    "intent": "overview"
+  },
+  {
+    "text": "fetch record number 229",
+    "intent": "show_row"
+  },
+  {
+    "text": "only show rows where fbs is high",
+    "intent": "filter"
+  },
+  {
+    "text": "list column cp",
+    "intent": "show_column"
+  },
+  {
+    "text": "contrast cp with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "get line number 261",
+    "intent": "show_row"
+  },
+  {
+    "text": "get line number 98",
+    "intent": "show_row"
+  },
+  {
+    "text": "find natural groupings for age",
+    "intent": "clustering"
+  },
+  {
+    "text": "where exang equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "line of best fit for sales",
+    "intent": "regression"
+  },
+  {
+    "text": "total amount of slope",
+    "intent": "aggregation"
+  },
+  {
+    "text": "give me a summary of oldpeak",
+    "intent": "overview"
+  },
+  {
+    "text": "predict chol using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "detect spikes in cp",
+    "intent": "trends"
+  },
+  {
+    "text": "forecast the values of thalach",
+    "intent": "regression"
+  },
+  {
+    "text": "draw a scatter plot for slope",
+    "intent": "chart"
+  },
+  {
+    "text": "chart the relation of customer_id",
+    "intent": "chart"
+  },
+  {
+    "text": "rank the data by customer_id",
+    "intent": "top_n"
+  },
+  {
+    "text": "generate a bar graph of age",
+    "intent": "chart"
+  },
+  {
+    "text": "predict thalach using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "segment the patients using oldpeak",
+    "intent": "clustering"
+  },
+  {
+    "text": "cluster the data based on chol",
+    "intent": "clustering"
+  },
+  {
+    "text": "filter by age",
+    "intent": "filter"
+  },
+  {
+    "text": "detect spikes in thal",
+    "intent": "trends"
+  },
+  {
+    "text": "segment the patients using thal",
+    "intent": "clustering"
+  },
+  {
+    "text": "standard deviation of thalach",
+    "intent": "metrics"
+  },
+  {
+    "text": "display row 72",
+    "intent": "show_row"
+  },
+  {
+    "text": "graph the distribution of target",
+    "intent": "chart"
+  },
+  {
+    "text": "what do we have in chol",
+    "intent": "overview"
+  },
+  {
+    "text": "graph the distribution of restecg",
+    "intent": "chart"
+  },
+  {
+    "text": "view the sex column",
+    "intent": "show_column"
+  },
+  {
+    "text": "find natural groupings for thal",
+    "intent": "clustering"
+  },
+  {
+    "text": "comparison of exang by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "detect spikes in ca",
+    "intent": "trends"
+  },
+  {
+    "text": "show ca vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "view row 231",
+    "intent": "show_row"
+  },
+  {
+    "text": "are there any anomalies in slope",
+    "intent": "trends"
+  },
+  {
+    "text": "contrast thalach with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "comparison of sex by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "group columns into clusters for thal",
+    "intent": "clustering"
+  },
+  {
+    "text": "show slope vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "create a pie chart showing cost",
+    "intent": "chart"
+  },
+  {
+    "text": "number of rows with sex",
+    "intent": "aggregation"
+  },
+  {
+    "text": "run a linear regression for ca",
+    "intent": "regression"
+  },
+  {
+    "text": "filter by date",
+    "intent": "filter"
+  },
+  {
+    "text": "chart the relation of trestbps",
+    "intent": "chart"
+  },
+  {
+    "text": "what is the big picture of sales",
+    "intent": "overview"
+  },
+  {
+    "text": "describe the columns in revenue",
+    "intent": "overview"
+  },
+  {
+    "text": "print row 252",
+    "intent": "show_row"
+  },
+  {
+    "text": "modeled trend for restecg",
+    "intent": "regression"
+  },
+  {
+    "text": "show the top entries of age",
+    "intent": "top_n"
+  },
+  {
+    "text": "show dataset summary for fbs",
+    "intent": "overview"
+  },
+  {
+    "text": "count of ca",
+    "intent": "aggregation"
+  },
+  {
+    "text": "sum of thalach",
+    "intent": "aggregation"
+  },
+  {
+    "text": "total value of thalach",
+    "intent": "aggregation"
+  },
+  {
+    "text": "number of rows with cp",
+    "intent": "aggregation"
+  },
+  {
+    "text": "extract index 5",
+    "intent": "show_row"
+  },
+  {
+    "text": "group columns into clusters for date",
+    "intent": "clustering"
+  },
+  {
+    "text": "what are the key metrics of date",
+    "intent": "metrics"
+  },
+  {
+    "text": "extract index 359",
+    "intent": "show_row"
+  },
+  {
+    "text": "show row 167",
+    "intent": "show_row"
+  },
+  {
+    "text": "print details about sales",
+    "intent": "overview"
+  },
+  {
+    "text": "extract rows where cost matches criteria",
+    "intent": "filter"
+  },
+  {
+    "text": "run kmeans clustering on fbs",
+    "intent": "clustering"
+  },
+  {
+    "text": "display row 6",
+    "intent": "show_row"
+  },
+  {
+    "text": "extract rows where thal matches criteria",
+    "intent": "filter"
+  },
+  {
+    "text": "highest ranked by profit",
+    "intent": "top_n"
+  },
+  {
+    "text": "chart the relation of ca",
+    "intent": "chart"
+  },
+  {
+    "text": "describe the columns in chol",
+    "intent": "overview"
+  },
+  {
+    "text": "visualize trestbps as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "where oldpeak equals 0",
+    "intent": "filter"
+  },
+  {
+    "text": "difference between thalach across groups",
+    "intent": "comparison"
+  },
+  {
+    "text": "contrast date with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "run kmeans clustering on cp",
+    "intent": "clustering"
+  },
+  {
+    "text": "subset the data based on oldpeak",
+    "intent": "filter"
+  },
+  {
+    "text": "visualize target as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "what are the key metrics of chol",
+    "intent": "metrics"
+  },
+  {
+    "text": "side by side look at age",
+    "intent": "comparison"
+  },
+  {
+    "text": "number of rows with slope",
+    "intent": "aggregation"
+  },
+  {
+    "text": "average value of oldpeak",
+    "intent": "metrics"
+  },
+  {
+    "text": "contrast chol with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "identify outliers in restecg",
+    "intent": "trends"
+  },
+  {
+    "text": "comparison of fbs by category",
+    "intent": "comparison"
+  },
+  {
+    "text": "show the top entries of oldpeak",
+    "intent": "top_n"
+  },
+  {
+    "text": "standard deviation of thal",
+    "intent": "metrics"
+  },
+  {
+    "text": "rank the data by sex",
+    "intent": "top_n"
+  },
+  {
+    "text": "is there a pattern in revenue",
+    "intent": "trends"
+  },
+  {
+    "text": "are there any anomalies in cost",
+    "intent": "trends"
+  },
+  {
+    "text": "what are the highest records of exang",
+    "intent": "top_n"
+  },
+  {
+    "text": "segment the patients using age",
+    "intent": "clustering"
+  },
+  {
+    "text": "run a linear regression for profit",
+    "intent": "regression"
+  },
+  {
+    "text": "show stats for fbs",
+    "intent": "metrics"
+  },
+  {
+    "text": "provide an overview for trestbps",
+    "intent": "overview"
+  },
+  {
+    "text": "lowest values in oldpeak",
+    "intent": "top_n"
+  },
+  {
+    "text": "find the variance trend for slope",
+    "intent": "trends"
+  },
+  {
+    "text": "is there a pattern in cp",
+    "intent": "trends"
+  },
+  {
+    "text": "predict fbs using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "line of best fit for chol",
+    "intent": "regression"
+  },
+  {
+    "text": "compare trestbps versus status",
+    "intent": "comparison"
+  },
+  {
+    "text": "side by side look at customer_id",
+    "intent": "comparison"
+  },
+  {
+    "text": "rank the data by age",
+    "intent": "top_n"
+  },
+  {
+    "text": "only show rows where trestbps is high",
+    "intent": "filter"
+  },
+  {
+    "text": "list column trestbps",
+    "intent": "show_column"
+  },
+  {
+    "text": "give me a summary of exang",
+    "intent": "overview"
+  },
+  {
+    "text": "calculate the mean for trestbps",
+    "intent": "metrics"
+  },
+  {
+    "text": "show row 373",
+    "intent": "show_row"
+  },
+  {
+    "text": "line of best fit for customer_id",
+    "intent": "regression"
+  },
+  {
+    "text": "group columns into clusters for sex",
+    "intent": "clustering"
+  },
+  {
+    "text": "are there any anomalies in age",
+    "intent": "trends"
+  },
+  {
+    "text": "give me a summary of ca",
+    "intent": "overview"
+  },
+  {
+    "text": "show dataset summary for sales",
+    "intent": "overview"
+  },
+  {
+    "text": "are there any anomalies in restecg",
+    "intent": "trends"
+  },
+  {
+    "text": "cumulative total of ca",
+    "intent": "aggregation"
+  },
+  {
+    "text": "grand total for thal",
+    "intent": "aggregation"
+  },
+  {
+    "text": "group columns into clusters for slope",
+    "intent": "clustering"
+  },
+  {
+    "text": "graph the distribution of customer_id",
+    "intent": "chart"
+  },
+  {
+    "text": "find the variance trend for sex",
+    "intent": "trends"
+  },
+  {
+    "text": "plot a chart for slope",
+    "intent": "chart"
+  },
+  {
+    "text": "sum of restecg",
+    "intent": "aggregation"
+  },
+  {
+    "text": "show row 129",
+    "intent": "show_row"
+  },
+  {
+    "text": "draw a scatter plot for profit",
+    "intent": "chart"
+  },
+  {
+    "text": "grand total for slope",
+    "intent": "aggregation"
+  },
+  {
+    "text": "can we predict sales based on age",
+    "intent": "regression"
+  },
+  {
+    "text": "standard deviation of profit",
+    "intent": "metrics"
+  },
+  {
+    "text": "only show rows where sex is high",
+    "intent": "filter"
+  },
+  {
+    "text": "find the variance trend for age",
+    "intent": "trends"
+  },
+  {
+    "text": "give me descriptive statistics for sales",
+    "intent": "metrics"
+  },
+  {
+    "text": "extract index 379",
+    "intent": "show_row"
+  },
+  {
+    "text": "highest ranked by age",
+    "intent": "top_n"
+  },
+  {
+    "text": "lowest values in ca",
+    "intent": "top_n"
+  },
+  {
+    "text": "list column sex",
+    "intent": "show_column"
+  },
+  {
+    "text": "print column age",
+    "intent": "show_column"
+  },
+  {
+    "text": "get line number 343",
+    "intent": "show_row"
+  },
+  {
+    "text": "show the trendline for customer_id",
+    "intent": "trends"
+  },
+  {
+    "text": "visualize age as a histogram",
+    "intent": "chart"
+  },
+  {
+    "text": "sum of oldpeak",
+    "intent": "aggregation"
+  },
+  {
+    "text": "overall profile of thal",
+    "intent": "overview"
+  },
+  {
+    "text": "run kmeans clustering on sales",
+    "intent": "clustering"
+  },
+  {
+    "text": "print column target",
+    "intent": "show_column"
+  },
+  {
+    "text": "highest ranked by cp",
+    "intent": "top_n"
+  },
+  {
+    "text": "show column cost",
+    "intent": "show_column"
+  },
+  {
+    "text": "extract index 486",
+    "intent": "show_row"
+  },
+  {
+    "text": "aggregate the values of ca",
+    "intent": "aggregation"
+  },
+  {
+    "text": "generate a bar graph of restecg",
+    "intent": "chart"
+  },
+  {
+    "text": "total value of date",
+    "intent": "aggregation"
+  },
+  {
+    "text": "can we predict sex based on age",
+    "intent": "regression"
+  },
+  {
+    "text": "contrast cost with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "what are the highest records of thal",
+    "intent": "top_n"
+  },
+  {
+    "text": "calculate the mean for target",
+    "intent": "metrics"
+  },
+  {
+    "text": "contrast ca with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "highest ranked by customer_id",
+    "intent": "top_n"
+  },
+  {
+    "text": "explain the dataset restecg",
+    "intent": "overview"
+  },
+  {
+    "text": "view the sales column",
+    "intent": "show_column"
+  },
+  {
+    "text": "perform cluster analysis on target",
+    "intent": "clustering"
+  },
+  {
+    "text": "show row 59",
+    "intent": "show_row"
+  },
+  {
+    "text": "display row 303",
+    "intent": "show_row"
+  },
+  {
+    "text": "find median of trestbps",
+    "intent": "metrics"
+  },
+  {
+    "text": "contrast sex with another metric",
+    "intent": "comparison"
+  },
+  {
+    "text": "can you summarize revenue",
+    "intent": "overview"
+  },
+  {
+    "text": "group columns into clusters for profit",
+    "intent": "clustering"
+  },
+  {
+    "text": "show dataset summary for target",
+    "intent": "overview"
+  },
+  {
+    "text": "print column sex",
+    "intent": "show_column"
+  },
+  {
+    "text": "line of best fit for target",
+    "intent": "regression"
+  },
+  {
+    "text": "what do we have in cp",
+    "intent": "overview"
+  },
+  {
+    "text": "is there a pattern in restecg",
+    "intent": "trends"
+  },
+  {
+    "text": "display row 346",
+    "intent": "show_row"
+  },
+  {
+    "text": "count of customer_id",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what do we have in revenue",
+    "intent": "overview"
+  },
+  {
+    "text": "print column cp",
+    "intent": "show_column"
+  },
+  {
+    "text": "cumulative total of oldpeak",
+    "intent": "aggregation"
+  },
+  {
+    "text": "what do we have in sales",
+    "intent": "overview"
+  },
+  {
+    "text": "predict slope using a model",
+    "intent": "regression"
+  },
+  {
+    "text": "show revenue vs target",
+    "intent": "comparison"
+  },
+  {
+    "text": "filter data by target",
+    "intent": "filter"
+  },
+  {
+    "text": "what insights are in date",
+    "intent": "overview"
+  },
+  {
+    "text": "extract column cost",
+    "intent": "show_column"
+  },
+  {
+    "text": "number of rows with age",
+    "intent": "aggregation"
+  },
+  {
+    "text": "plot a chart for ca",
+    "intent": "chart"
+  },
+  {
+    "text": "top 10 rows for restecg",
+    "intent": "top_n"
+  },
+  {
+    "text": "perform cluster analysis on cp",
+    "intent": "clustering"
+  },
+  {
+    "text": "can we predict date based on age",
+    "intent": "regression"
+  },
+  {
+    "text": "run kmeans clustering on age",
+    "intent": "clustering"
+  },
+  {
+    "text": "give me descriptive statistics for fbs",
+    "intent": "metrics"
+  },
+  {
+    "text": "show the trendline for ca",
+    "intent": "trends"
+  },
+  {
+    "text": "overall profile of target",
+    "intent": "overview"
+  },
+  {
+    "text": "standard deviation of customer_id",
+    "intent": "metrics"
+  },
+  {
+    "text": "extract index 454",
+    "intent": "show_row"
+  },
+  {
+    "text": "calculate the mean for revenue",
+    "intent": "metrics"
+  },
+  {
+    "text": "standard deviation of target",
+    "intent": "metrics"
+  },
+  {
+    "text": "run a linear regression for sex",
+    "intent": "regression"
+  },
+  {
+    "text": "what is the variance of fbs",
+    "intent": "metrics"
+  },
+  {
+    "text": "get the contents of column thalach",
+    "intent": "show_column"
+  },
+  {
+    "text": "are there any anomalies in oldpeak",
+    "intent": "trends"
+  },
+  {
+    "text": "filter data by exang",
+    "intent": "filter"
+  },
+  {
+    "text": "forecast the values of age",
+    "intent": "regression"
+  }
 ]
