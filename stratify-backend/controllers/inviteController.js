@@ -1,9 +1,12 @@
+const pool = require("../config/db");
+const crypto = require("crypto");
+
 // =========================
 // GET SENT INVITES
 // =========================
 exports.getSentInvites = async (req, res) => {
   const { workspace_id } = req.params;
-
+ 
   try {
     const result = await pool.query(
       `SELECT * FROM workspace_invites WHERE workspace_id = $1`,
@@ -74,35 +77,59 @@ exports.rejectInvite = async (req, res) => {
   }
 };
 
-const pool = require("../config/db");
-const crypto = require("crypto");
-
 // =========================
 // CREATE INVITE
 // =========================
 exports.createInvite = async (req, res) => {
-  const { workspace_id, email, role, user_id } = req.body;
+  const { workspace_id, email, role, user_id, workspace_name } = req.body;
+
+  // Use a transaction client from the pool to handle sequential inserts safely
+  const client = await pool.connect();
 
   try {
-    const token = crypto.randomBytes(32).toString("hex");
+    await client.query("BEGIN");
 
+    let targetWorkspaceId = workspace_id;
+
+    // 1. If no workspace ID exists yet, provision the parent workspace first
+    if (!targetWorkspaceId) {
+      const workspaceResult = await client.query(
+        `
+        INSERT INTO workspaces (name, owner_user_id, invited_email, created_at)
+        VALUES ($1, $2, $3, NOW())
+        RETURNING workspace_id
+        `,
+        [workspace_name || "My Workspace", user_id, email]
+      );
+      targetWorkspaceId = workspaceResult.rows[0].workspace_id;
+    }
+
+    // 2. Generate security validation token
+    const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 3);
 
-    await pool.query(
+    // 3. Save the invitation bound to the actual valid workspace ID
+    await client.query(
       `
       INSERT INTO workspace_invites 
       (workspace_id, email, role, token, expires_at, status, created_by)
       VALUES ($1, $2, $3, $4, $5, 'pending', $6)
       `,
-      [workspace_id, email, role, token, expiresAt, user_id]
+      [targetWorkspaceId, email, role || "member", token, expiresAt, user_id]
     );
 
-    res.json({ success: true });
+    await client.query("COMMIT");
+    
+    // Return the fresh ID so the frontend can track or redirect to it
+    res.json({ success: true, workspace_id: targetWorkspaceId });
 
   } catch (err) {
-    console.error(err);
-    res.status(500).send("Server error");
+    await client.query("ROLLBACK");
+    console.error("Invite processing pipeline failed:", err);
+    res.status(500).send("Server error processing invitation.");
+  } finally {
+    client.release();
   }
 };
 

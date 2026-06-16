@@ -48,6 +48,8 @@ export type Dashboard = {
   dataset_id?: number;
   dashboard_id?: number | string;
   dashboard_type?: string;
+  workspace_id?: number | string | null;
+  invited_email?: string;
   charts: Chart[];
   data: unknown[];
 };
@@ -210,6 +212,7 @@ function SaveButton({
           dashboard_type: dashboard.dashboard_type,
           selected_charts: dashboard.charts,
           data: dashboard.data,
+          workspace_id: dashboard.workspace_id || null,
         },
       };
 
@@ -313,20 +316,37 @@ function EmptyState({ hasData }: { hasData: boolean }) {
 
 // ─── Invite Modal ─────────────────────────────────────────────────────────────
 
-function InviteModal({ onClose }: { onClose: () => void }) {
+function InviteModal({ 
+  onClose, 
+  workspaceName,
+  workspaceId,
+}: { 
+  onClose: () => void; 
+  workspaceName: string; 
+  workspaceId: number | string | null | undefined;
+}) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
-  const workspaceId = 1;
+  // use provided workspaceId prop (may be undefined/null)
 
   const sendInvite = async () => {
+    // 💡 Grab the active user ID from your authentication state or localStorage
+    const currentUserId = localStorage.getItem("user_id") || 1; // Fallback to 1 for dev if needed
+
     try {
       const res = await fetch("http://localhost:5000/api/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace_id: workspaceId, email, role }),
+        body: JSON.stringify({ 
+          workspace_id: workspaceId, 
+          email, 
+          role,
+          workspace_name: workspaceName,
+          user_id: Number(currentUserId) // Ensure this field matches what your backend reads
+        }),
       });
       if (!res.ok) throw new Error();
-      alert("Invite sent!");
+      alert("Invite sent successfully!");
       onClose();
     } catch {
       alert("Failed to send invite");
@@ -433,14 +453,16 @@ export default function DashboardPage() {
       .then((data) => {
         const resolvedData = data.data ?? data.dashboard?.data ?? [];
 
-        setDashboard({
-          charts:
-            data.dashboard?.selected_charts ?? data.dashboard?.charts ?? data.layout_config?.charts ?? [],
-          data: resolvedData,
-          dashboard_type: data.dashboard?.dashboard_type ?? data.dashboard_type,
-          dataset_id: data.dataset_id,
-          dashboard_id: id,
-        });
+      setDashboard({
+        charts: data.dashboard?.selected_charts ?? data.dashboard?.charts ?? data.layout_config?.     charts ?? [],
+        data: resolvedData,
+        dashboard_type: data.dashboard?.dashboard_type ?? data.dashboard_type,
+        dataset_id: data.dataset_id,
+        dashboard_id: id,
+        // 💡 Ensure workspace metrics are stored here if returned by your dashboard query
+        workspace_id: data.dashboard?.workspace_id || data.workspace_id,
+        invited_email: data.dashboard?.invited_email || data.invited_email 
+      });
         setShowTable(false);
         setDashboardTitle(data.title ?? "Untitled Dashboard");
         setFetchState("idle");
@@ -782,7 +804,11 @@ export default function DashboardPage() {
       </div>
 
       {/* Invite modal */}
-      {showInvite && <InviteModal onClose={() => setShowInvite(false)} />}
+      {showInvite && <InviteModal 
+          workspaceName={dashboardTitle} 
+          workspaceId={dashboard.workspace_id}
+          onClose={() => setShowInvite(false)} 
+        />}
     </div>
   );
 }

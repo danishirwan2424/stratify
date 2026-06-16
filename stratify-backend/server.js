@@ -4,7 +4,7 @@ const cors = require("cors");
 const authRoutes = require("./routes/authRoutes");
 
 const inviteRoutes = require("./routes/inviteRoutes");
-
+ 
 const workspaceRoutes = require("./routes/WorkspaceRoutes");
 
 const adminRoutes = require("./routes/adminRoutes");
