@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from openai import OpenAI
 import asyncpg
+from typing import Optional
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
@@ -226,6 +227,7 @@ async def process_upload(
     project_name: str,
     project_type: str,
     user_id: int,
+    workspace_id: Optional[int] = None,
 ):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database connection layer not initialized.")
@@ -332,13 +334,12 @@ async def process_upload(
                 dataset_id = await connection.fetchval(
                     """
                     INSERT INTO datasets (user_id, dataset_name, file_path, file_type,
-                                         file_size, row_count, status, created_at)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING dataset_id
+                                         file_size, row_count, status, workspace_id, created_at)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING dataset_id
                     """,
                     user_id, project_name, file_path, file_type,
-                    file_size, len(df), "processed", datetime.now()
+                    file_size, len(df), "processed", workspace_id, datetime.now()
                 )
-
                 column_data = [
                     (dataset_id, col, str(df[col].dtype), idx)
                     for idx, col in enumerate(df.columns)
@@ -355,11 +356,11 @@ async def process_upload(
 
                 dashboard_id = await connection.fetchval(
                     """
-                    INSERT INTO dashboards (user_id, dataset_id, title, dashboard_type, layout_config, created_at)
-                    VALUES ($1,$2,$3,$4,$5,$6) RETURNING dashboard_id
+                    INSERT INTO dashboards (user_id, dataset_id, title, dashboard_type, layout_config, workspace_id, created_at)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING dashboard_id
                     """,
                     user_id, dataset_id, project_name, project_type,
-                    json.dumps(dashboard, default=str), datetime.now()
+                    json.dumps(dashboard, default=str), workspace_id, datetime.now()
                 )
 
         return {"dashboard_id": dashboard_id, "dashboard": dashboard}
@@ -460,43 +461,71 @@ def root():
 
 @app.post("/upload-strategic")
 async def upload_strategic(
-    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)
+    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
 ):
-    return await process_upload(file, project_name, "strategic", user_id)
+    return await process_upload(file, project_name, "strategic", user_id, workspace_id)
 
 
 @app.post("/upload-operational")
 async def upload_operational(
-    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)
+    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
 ):
-    return await process_upload(file, project_name, "operational", user_id)
+    return await process_upload(file, project_name, "operational", user_id, workspace_id)
 
 
 @app.post("/upload-analytical")
 async def upload_analytical(
-    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...)
+    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
 ):
-    return await process_upload(file, project_name, "analytical", user_id)
+    return await process_upload(file, project_name, "analytical", user_id, workspace_id)
+
+from typing import Optional
 
 
+from typing import Optional
 @app.get("/dashboards")
-async def get_dashboards(user_id: int = Query(...)):
+async def get_dashboards(
+    user_id: int = Query(...),
+    workspace_id: Optional[int] = Query(None)
+):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database instance missing.")
     try:
         async with db_pool.acquire() as connection:
-            rows = await connection.fetch(
+            if workspace_id:
+                # 1. If a specific workspace is viewed, show dashboards if the user is 
+                # either the creator, a workspace member, or the workspace owner.
+                query = """
+                    SELECT DISTINCT d.dashboard_id, d.title, d.dashboard_type, d.created_at, d.layout_config, d.user_id, d.workspace_id
+                    FROM dashboards d
+                    LEFT JOIN workspace_members wm ON d.workspace_id = wm.workspace_id
+                    LEFT JOIN workspaces w ON d.workspace_id = w.workspace_id
+                    WHERE d.deleted_at IS NULL 
+                      AND d.workspace_id = $2
+                      AND (d.user_id = $1 OR wm.user_id = $1 OR w.owner_user_id = $1)
+                    ORDER BY d.created_at DESC
                 """
-                SELECT dashboard_id, title, dashboard_type, created_at, layout_config, user_id
-                FROM dashboards WHERE deleted_at IS NULL AND user_id = $1
-                ORDER BY created_at DESC
-                """, user_id
-            )
+                rows = await connection.fetch(query, user_id, workspace_id)
+            else:
+                # 2. For recent view / global dashboard overview, show everything they 
+                # own, have been invited to, or workspaces they control.
+                query = """
+                    SELECT DISTINCT d.dashboard_id, d.title, d.dashboard_type, d.created_at, d.layout_config, d.user_id, d.workspace_id
+                    FROM dashboards d
+                    LEFT JOIN workspace_members wm ON d.workspace_id = wm.workspace_id
+                    LEFT JOIN workspaces w ON d.workspace_id = w.workspace_id
+                    WHERE d.deleted_at IS NULL 
+                      AND (d.user_id = $1 OR wm.user_id = $1 OR w.owner_user_id = $1)
+                    ORDER BY d.created_at DESC
+                """
+                rows = await connection.fetch(query, user_id)
+
         dashboards = []
         for row in rows:
             layout = row["layout_config"]
             if isinstance(layout, str):
                 layout = json.loads(layout)
+        
             dashboards.append({
                 "dashboard_id":   row["dashboard_id"],
                 "title":          row["title"],
@@ -504,9 +533,12 @@ async def get_dashboards(user_id: int = Query(...)):
                 "created_at":     row["created_at"].isoformat() if row["created_at"] else None,
                 "layout_config":  layout,
                 "user_id":        row["user_id"],
+                "workspace_id":   row.get("workspace_id"),
             })
         return dashboards
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -842,6 +874,69 @@ async def ingest_dataset_json(payload: dict):
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# Invitation Handling (Option A Bridge)
+# ---------------------------------------------------------------------------
+
+@app.post("/api/invite/accept")
+async def accept_invitation(payload: dict):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+    
+    token = payload.get("token")
+    user_id = payload.get("user_id")
+    
+    if not token or not user_id:
+        raise HTTPException(status_code=400, detail="Token and user_id are required fields.")
+        
+    try:
+        async with db_pool.acquire() as connection:
+            async with connection.transaction():
+                # 1. Look up using the correct table name: workspace_invites
+                invite = await connection.fetchrow(
+                    "SELECT workspace_id, role, status FROM workspace_invites WHERE token = $1", token
+                )
+                
+                if not invite:
+                    raise HTTPException(status_code=404, detail="Invitation token is invalid or expired.")
+                
+                if invite["status"] == "accepted":
+                    return {"status": "already_accepted", "message": "This invitation was already accepted."}
+                
+                workspace_id = invite["workspace_id"]
+                role = invite["role"]
+                
+                # 2. Mark the status as accepted in workspace_invites
+                await connection.execute(
+                    "UPDATE workspace_invites SET status = 'accepted' WHERE token = $1", token
+                )
+                
+                # 3. Check if they are already in workspace_members
+                already_member = await connection.fetchval(
+                    "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
+                    workspace_id, user_id
+                )
+                
+                if already_member:
+                    await connection.execute(
+                        "UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2",
+                        workspace_id, user_id, role
+                    )
+                else:
+                    await connection.execute(
+                        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)",
+                        workspace_id, user_id, role
+                    )
+                
+        return {"status": "success", "message": "Successfully joined workspace!"}
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to process invite acceptance: {str(e)}")
 
 
 # ---------------------------------------------------------------------------

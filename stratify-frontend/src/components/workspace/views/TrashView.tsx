@@ -8,7 +8,18 @@ type Toast = { id: number; message: string; type: ToastType };
 
 const BASE_URL = "http://127.0.0.1:8000";
 
-const user = JSON.parse(localStorage.getItem("user") || "{}");
+// ✅ FIXED: Helper function pointing to sessionStorage instead of global localStorage
+function getCurrentUser(): { user_id: number } | null {
+  try {
+    const raw = sessionStorage.getItem("user");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.user_id || typeof parsed.user_id !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   useEffect(() => {
@@ -31,43 +42,9 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   );
 }
 
-function ConfirmDialog({
-  itemName,
-  onConfirm,
-  onCancel,
-}: {
-  itemName: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/30 z-50">
-      <div className="bg-white p-6 rounded-xl shadow-lg w-80 space-y-3">
-        <p className="font-semibold text-gray-900">Delete permanently?</p>
-        <p className="text-sm text-gray-500">
-          "{itemName}" will be removed forever and cannot be recovered.
-        </p>
-        <div className="flex justify-end gap-2 pt-1">
-          <button
-            onClick={onCancel}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 hover:bg-gray-50 transition"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            className="px-3 py-1.5 text-sm rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
-          >
-            Delete forever
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function TrashView() {
   const [deletedItems, setDeletedItems] = useState<DeletedItem[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -81,9 +58,28 @@ export default function TrashView() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  /* ── fetch ── */
+  /* ── extract session active user ── */
   useEffect(() => {
-    fetch(`${BASE_URL}/trash?user_id=${user.user_id}`)
+    const user = getCurrentUser();
+    if (user) {
+      setCurrentUserId(user.user_id);
+    } else {
+      setLoading(false);
+    }
+  }, []);
+
+  /* ── fetch trash list ── */
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    const token = sessionStorage.getItem("token");
+
+    fetch(`${BASE_URL}/trash?user_id=${currentUserId}`, {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${token}` // ✅ Added authentication header
+      }
+    })
       .then((res) => {
         if (!res.ok) throw new Error();
         return res.json();
@@ -91,9 +87,9 @@ export default function TrashView() {
       .then(setDeletedItems)
       .catch(() => addToast("Failed to load trash", "error"))
       .finally(() => setLoading(false));
-  }, [addToast, user.user_id]);
+  }, [addToast, currentUserId]);
 
-  /* ── selection ── */
+  /* ── selection logic ── */
   const isAllSelected = deletedItems.length > 0 && selectedItems.size === deletedItems.length;
   const isIndeterminate = selectedItems.size > 0 && selectedItems.size < deletedItems.length;
 
@@ -116,63 +112,85 @@ export default function TrashView() {
   const clearSelection = () => setSelectedItems(new Set());
 
   /* ── single restore ── */
-const handleRestore = async (item: DeletedItem) => {
-  try {
-    const res = await fetch(
-      `${BASE_URL}/restore/${item.id}?user_id=${user.user_id}`,
-      { method: "POST" }
-    );
+  const handleRestore = async (item: DeletedItem) => {
+    if (!currentUserId) return;
+    try {
+      const token = sessionStorage.getItem("token");
+      const res = await fetch(
+        `${BASE_URL}/restore/${item.id}?user_id=${currentUserId}`,
+        { 
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}` // ✅ Added authentication header
+          }
+        }
+      );
 
-    if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error();
 
-    setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+      setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+      setSelectedItems((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
 
-    setSelectedItems((prev) => {
-      const next = new Set(prev);
-      next.delete(item.id);
-      return next;
-    });
-
-    addToast(`Restored "${item.name}"`, "success");
-  } catch {
-    addToast(`Failed to restore "${item.name}"`, "error");
-  }
-};
+      addToast(`Restored "${item.name}"`, "success");
+    } catch {
+      addToast(`Failed to restore "${item.name}"`, "error");
+    }
+  };
 
   /* ── single delete ── */
-const handleDeleteConfirmed = async (item: DeletedItem) => {
-  const result = await Swal.fire({
-    title: "Delete permanently?",
-    text: `"${item.name}" will be removed forever and cannot be recovered.`,
-    icon: "warning",
-    showCancelButton: true,
-    confirmButtonColor: "#ef4444",
-    cancelButtonColor: "#6b7280",
-    confirmButtonText: "Yes, delete it",
-  });
+  const handleDeleteConfirmed = async (item: DeletedItem) => {
+    if (!currentUserId) return;
 
-  if (!result.isConfirmed) return;
+    const result = await Swal.fire({
+      title: "Delete permanently?",
+      text: `"${item.name}" will be removed forever and cannot be recovered.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, delete it",
+    });
 
-  try {
-    const res = await fetch(
-      `${BASE_URL}/trash/${item.id}?user_id=${user.user_id}`,
-      { method: "DELETE" }
-    );
+    if (!result.isConfirmed) return;
 
-    if (!res.ok) throw new Error();
+    try {
+      const token = sessionStorage.getItem("token");
+      const res = await fetch(
+        `${BASE_URL}/trash/${item.id}?user_id=${currentUserId}`,
+        { 
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${token}` // ✅ Added authentication header
+          }
+        }
+      );
 
-    setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+      if (!res.ok) throw new Error();
 
-    addToast(`Deleted "${item.name}"`, "success");
-  } catch {
-    addToast(`Failed to delete "${item.name}"`, "error");
-  }
-};
+      setDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+      addToast(`Deleted "${item.name}"`, "success");
+    } catch {
+      addToast(`Failed to delete "${item.name}"`, "error");
+    }
+  };
+
   /* ── bulk restore ── */
   const handleBulkRestore = async () => {
+    if (!currentUserId) return;
     const ids = [...selectedItems];
+    const token = sessionStorage.getItem("token");
+
     const results = await Promise.allSettled(
-      ids.map((id) => fetch(`${BASE_URL}/restore/${id}?user_id=${user.user_id}`, { method: "POST" }))
+      ids.map((id) => 
+        fetch(`${BASE_URL}/restore/${id}?user_id=${currentUserId}`, { 
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}` } // ✅ Added authentication header
+        })
+      )
     );
     const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
     if (succeeded.length > 0) {
@@ -190,42 +208,54 @@ const handleDeleteConfirmed = async (item: DeletedItem) => {
   };
 
   /* ── bulk delete ── */
-const handleBulkDelete = async () => {
-  const result = await Swal.fire({
-    title: "Delete selected items?",
-    text: `${selectedItems.size} item(s) will be permanently deleted.`,
-    icon: "warning",
-    showCancelButton: true,
-    confirmButtonColor: "#ef4444",
-    confirmButtonText: "Yes, delete them",
-  });
+  const handleBulkDelete = async () => {
+    if (!currentUserId) return;
 
-  if (!result.isConfirmed) return;
+    const result = await Swal.fire({
+      title: "Delete selected items?",
+      text: `${selectedItems.size} item(s) will be permanently deleted.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      confirmButtonText: "Yes, delete them",
+    });
 
-  const ids = [...selectedItems];
+    if (!result.isConfirmed) return;
 
-  const results = await Promise.allSettled(
-    ids.map((id) =>
-      fetch(`${BASE_URL}/trash/${id}?user_id=${user.user_id}`, {
-        method: "DELETE",
-      })
-    )
-  );
+    const ids = [...selectedItems];
+    const token = sessionStorage.getItem("token");
 
-  const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
+    const results = await Promise.allSettled(
+      ids.map((id) =>
+        fetch(`${BASE_URL}/trash/${id}?user_id=${currentUserId}`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` } // ✅ Added authentication header
+        })
+      )
+    );
 
-  if (succeeded.length > 0) {
-    setDeletedItems((prev) => prev.filter((i) => !succeeded.includes(i.id)));
-    setSelectedItems(new Set());
-    addToast(`Deleted ${succeeded.length} item(s) forever`, "success");
-  }
-};
+    const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
+
+    if (succeeded.length > 0) {
+      setDeletedItems((prev) => prev.filter((i) => !succeeded.includes(i.id)));
+      setSelectedItems(new Set());
+      addToast(`Deleted ${succeeded.length} item(s) forever`, "success");
+    }
+  };
 
   /* ── restore all ── */
   const handleRestoreAll = async () => {
+    if (!currentUserId) return;
     const all = [...deletedItems];
+    const token = sessionStorage.getItem("token");
+
     const results = await Promise.allSettled(
-      all.map((item) => fetch(`${BASE_URL}/restore/${item.id}?user_id=${user.user_id}`, { method: "POST" }))
+      all.map((item) => 
+        fetch(`${BASE_URL}/restore/${item.id}?user_id=${currentUserId}`, { 
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}` } // ✅ Added authentication header
+        })
+      )
     );
     const succeeded = all.filter((_, i) => results[i].status === "fulfilled");
     if (succeeded.length > 0) {
@@ -237,6 +267,10 @@ const handleBulkDelete = async () => {
       addToast(`${all.length - succeeded.length} item(s) failed to restore`, "error");
     }
   };
+
+  if (!currentUserId && !loading) {
+    return <p className="text-gray-500 p-4">Please log in to view your trash container.</p>;
+  }
 
   return (
     <>
@@ -302,7 +336,7 @@ const handleBulkDelete = async () => {
                 Restore
               </button>
               <button
-               onClick={handleBulkDelete}
+                onClick={handleBulkDelete}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
               >
                 Delete forever
@@ -344,12 +378,27 @@ const handleBulkDelete = async () => {
                     checked={selectedItems.has(item.id)}
                     onChange={() => toggleSelect(item.id)}
                   />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-gray-800 truncate">{item.name}</p>
                     <p className="text-xs text-gray-400">
                       Deleted {new Date(item.deletedAt).toLocaleDateString()}
                     </p>
                   </div>
+                </div>
+                {/* Individual Action Triggers */}
+                <div className="flex gap-2 ml-4">
+                  <button
+                    onClick={() => handleRestore(item)}
+                    className="px-2 py-1 text-xs border rounded-lg hover:bg-emerald-50 text-emerald-600 transition"
+                  >
+                    Restore
+                  </button>
+                  <button
+                    onClick={() => handleDeleteConfirmed(item)}
+                    className="p-1 rounded-lg hover:bg-red-50 text-red-500 transition"
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </div>
               </div>
             ))}

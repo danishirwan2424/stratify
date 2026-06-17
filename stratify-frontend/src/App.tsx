@@ -10,24 +10,42 @@ import DashboardPage from "./components/dashboard/DashboardPage";
 import SuperAdminPage from "./pages/SuperAdminPage";
 
 function App() {
+  // ✅ Switch from localStorage to sessionStorage
+  const userString = sessionStorage.getItem("user");
+  let user: any = {};
+  
+  try {
+    if (userString) {
+      user = JSON.parse(userString);
+    }
+  } catch (e) {
+    console.error("Failed to parse user session", e);
+  }
 
-const user = JSON.parse(localStorage.getItem("user") || "{}");
+  useEffect(() => {
+    if (!user || !user.user_id) return;
 
-useEffect(() => {
-  if (!user.user_id) return;
+    const interval = setInterval(() => {
+      // ✅ Grab the tab-specific token
+      const token = sessionStorage.getItem("token");
 
-  const interval = setInterval(() => {
-    fetch("http://localhost:5000/api/auth/user/activity", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ user_id: user.user_id }),
-    });
-  }, 60000);
+      fetch("http://localhost:5000/api/auth/user/activity", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          // ✅ Crucial: Pass the bearer token to clear your verifyToken middleware
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ user_id: user.user_id }),
+      })
+      .then(res => {
+        if (!res.ok) console.warn("Activity ping rejected:", res.status);
+      })
+      .catch(err => console.error("Activity ping network error:", err));
+    }, 60000);
 
-  return () => clearInterval(interval);
-}, [user.user_id]);
+    return () => clearInterval(interval);
+  }, [user?.user_id]);
 
   return (
     <Router>
@@ -36,7 +54,7 @@ useEffect(() => {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
 
-        {/* 🔒 Protected Route */}
+        {/* 🔒 Protected Routes */}
         <Route
           path="/workspace"
           element={

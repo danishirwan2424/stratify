@@ -23,14 +23,12 @@ const handleLogin = async (e) => {
     }),
   });
 
-  
-
   const data = await res.json();
 
   if (res.ok) {
-    localStorage.removeItem("user");
-    localStorage.setItem("user", JSON.stringify(data.user));
-    localStorage.setItem("token", data.token);
+    sessionStorage.removeItem("user");
+    sessionStorage.setItem("user", JSON.stringify(data.user));
+    sessionStorage.setItem("token", data.token);
 
     const role = data.user.role;
 

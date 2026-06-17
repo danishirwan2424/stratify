@@ -27,7 +27,7 @@ const handleUpload = async (payload: {
   projectType: string;
 }) => {
   try {
-    const storedUser = localStorage.getItem("user");
+    const storedUser = sessionStorage.getItem("user");
     const user = storedUser ? JSON.parse(storedUser) : null;
 
     console.log("UPLOAD USER:", user);
@@ -66,10 +66,14 @@ const handleUpload = async (payload: {
 
     console.log("Sending to:", endpoint);
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      body: formData,
-    });
+const res = await fetch(endpoint, {
+  method: "POST",
+  headers: {
+    // ✅ Attaches your tab-isolated token to your upload API request
+    "Authorization": `Bearer ${sessionStorage.getItem("token")}`
+  },
+  body: formData,
+});
 
     if (!res.ok) {
       const errorText = await res.text();

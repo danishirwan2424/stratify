@@ -7,7 +7,8 @@ interface Props {
 }
 
 export default function ProtectedRoute({ children }: Props) {
-  const token = localStorage.getItem("token");
+  // ✅ Switch from localStorage to sessionStorage
+  const token = sessionStorage.getItem("token");
 
   if (!token) {
     return <Navigate to="/login" replace />;
@@ -16,16 +17,18 @@ export default function ProtectedRoute({ children }: Props) {
   try {
     const decoded: any = jwtDecode(token);
 
-    // optional: check expiry
+    // check expiry
     if (decoded.exp * 1000 < Date.now()) {
-      localStorage.removeItem("token");
+      sessionStorage.removeItem("token"); // ✅ Switch to sessionStorage
+      sessionStorage.removeItem("user");  // ✅ Clean up user data too
       return <Navigate to="/login" replace />;
     }
 
     return children;
 
   } catch (err) {
-    localStorage.removeItem("token");
+    sessionStorage.removeItem("token"); // ✅ Switch to sessionStorage
+    sessionStorage.removeItem("user");  // ✅ Clean up user data too
     return <Navigate to="/login" replace />;
   }
 }

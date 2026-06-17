@@ -17,6 +17,11 @@ type Member = {
 
 type MembersMap = Record<number, Member[]>;
 
+type WorkspacesPageProps = {
+  workspaces?: Workspace[];
+  refresh: () => void;
+};
+
 async function apiFetch(url: string, options?: RequestInit) {
   const res = await fetch(`${API_BASE}${url}`, options);
   if (!res.ok) {
@@ -26,7 +31,7 @@ async function apiFetch(url: string, options?: RequestInit) {
   return res.json();
 }
 
-export default function WorkspacesPage({ workspaces, refresh }: any) {
+export default function WorkspacesPage({ workspaces, refresh }: WorkspacesPageProps) {
   const [members, setMembers] = useState<MembersMap>({});
   const [expanded, setExpanded] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -60,8 +65,9 @@ export default function WorkspacesPage({ workspaces, refresh }: any) {
       await apiFetch(`/admin/workspaces/${id}`, { method: "DELETE" });
       alert("Workspace deleted");
       refresh();
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      const error = err as Error;
+      alert(error.message);
     } finally {
       setDeletingId(null);
     }
@@ -76,8 +82,9 @@ export default function WorkspacesPage({ workspaces, refresh }: any) {
       });
       alert("Ownership transferred");
       refresh();
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      const error = err as Error;
+      alert(error.message);
     }
   };
 
@@ -126,7 +133,7 @@ export default function WorkspacesPage({ workspaces, refresh }: any) {
             <div
               className={`transition-all duration-300 ease-in-out overflow-hidden ${
                 expanded === w.workspace_id
-                  ? "max-h-[500px] opacity-100 mt-4 border-t pt-3"
+                  ? "max-h-125 opacity-100 mt-4 border-t pt-3"
                   : "max-h-0 opacity-0"
               }`}
             >

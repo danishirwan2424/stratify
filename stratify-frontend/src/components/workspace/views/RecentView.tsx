@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import DashboardRenderer from "../../dashboard/DashboardRenderer";
 import { MoreVertical, Trash2, Pencil, Share2, RefreshCw, WifiOff } from "lucide-react";
 import Swal from "sweetalert2";
-import { motion, AnimatePresence } from "framer-motion"; // ✨ Import animations
+import { motion, AnimatePresence } from "framer-motion";
 
 type Dashboard = {
   dashboard_id: number;
@@ -10,13 +10,14 @@ type Dashboard = {
   created_at: string;
   layout_config: any;
   user_id: number;
+  workspace_id: number;
 };
 
 type FetchState = "idle" | "loading" | "success" | "error";
 
 function getCurrentUser(): { user_id: number } | null {
   try {
-    const raw = localStorage.getItem("user");
+    const raw = sessionStorage.getItem("user");
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.user_id || typeof parsed.user_id !== "number") return null;
@@ -27,25 +28,35 @@ function getCurrentUser(): { user_id: number } | null {
 }
 
 // =========================
-// PROJECT CARD (Converted to framer motion)
+// PROJECT CARD
 // =========================
-function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) {
+function ProjectCard({ project, currentUserId, handleDelete, handleRename, handleShare }: any) {
   const [openMenu, setOpenMenu] = useState(false);
 
   const charts = project.layout_config?.charts || [];
   const data = project.layout_config?.data || [];
+  
+  const isCreator = project.user_id === currentUserId; // ✅ Check if user is the author
+  const isShared = project.user_id !== currentUserId;
 
   return (
     <motion.div
-      layout // ✨ Automatically moves this item smoothly if other elements shift layout position
+      layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }} // ✨ Smooth fade-out upon deletion
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
       className="group relative p-4 border rounded-lg bg-white hover:shadow-md transition cursor-pointer flex flex-col justify-between select-none"
       onClick={() => window.open(`/dashboard/${project.dashboard_id}`, "_blank")}
     >
       <div>
-        <h4 className="font-semibold pr-6 truncate">{project.title}</h4>
+        <div className="flex items-start justify-between gap-2 pr-6">
+          <h4 className="font-semibold truncate">{project.title}</h4>
+          {isShared && (
+            <span className="text-[10px] bg-blue-50 text-blue-600 border border-blue-100 px-2 py-0.5 rounded-full font-medium shrink-0">
+              Shared
+            </span>
+          )}
+        </div>
         <p className="text-sm text-gray-500">
           {new Date(project.created_at).toLocaleString()}
         </p>
@@ -89,23 +100,29 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
           onClick={(e) => e.stopPropagation()}
         >
           <button
-            onClick={() => { handleRename(project.dashboard_id); setOpenMenu(false); }}
-            className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 text-sm"
-          >
-            <Pencil size={14} /> Rename
-          </button>
-          <button
             onClick={() => { handleShare(project.dashboard_id); setOpenMenu(false); }}
             className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 text-sm"
           >
             <Share2 size={14} /> Share
           </button>
-          <button
-            onClick={() => { handleDelete(project.dashboard_id); setOpenMenu(false); }}
-            className="flex items-center gap-2 w-full px-3 py-2 hover:bg-red-50 text-red-600 text-sm"
-          >
-            <Trash2 size={14} /> Delete
-          </button>
+
+          {/* ✅ FIX 1: Only allow creators to mutate dashboard properties */}
+          {isCreator && (
+            <>
+              <button
+                onClick={() => { handleRename(project.dashboard_id); setOpenMenu(false); }}
+                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-gray-100 text-sm"
+              >
+                <Pencil size={14} /> Rename
+              </button>
+              <button
+                onClick={() => { handleDelete(project.dashboard_id); setOpenMenu(false); }}
+                className="flex items-center gap-2 w-full px-3 py-2 hover:bg-red-50 text-red-600 text-sm"
+              >
+                <Trash2 size={14} /> Delete
+              </button>
+            </>
+          )}
         </div>
       )}
     </motion.div>
@@ -115,7 +132,8 @@ function ProjectCard({ project, handleDelete, handleRename, handleShare }: any) 
 // =========================
 // MAIN VIEW
 // =========================
-export default function RecentView() {
+// ✅ FIX 2: Accept workspaceId from parent state hook context
+export default function RecentView({ workspaceId }: { workspaceId: number | null }) {
   const [projects, setProjects] = useState<Dashboard[]>([]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [fetchState, setFetchState] = useState<FetchState>("idle");
@@ -124,22 +142,37 @@ export default function RecentView() {
   useEffect(() => {
     const user = getCurrentUser();
     if (!user) {
-      console.warn("❌ No valid user in localStorage.");
+      console.warn("❌ No valid user in sessionStorage.");
       return;
     }
     setCurrentUserId(user.user_id);
   }, []);
 
-  const fetchProjects = useCallback(async (userId: number) => {
+  // ✅ FIX 3: Dynamic parameter signature incorporating active workspace context
+  const fetchProjects = useCallback(async (userId: number, wsId: number | null) => {
     setFetchState("loading");
     setErrorMessage("");
 
     try {
-      const res = await fetch(`http://127.0.0.1:8000/dashboards?user_id=${userId}`);
+      const token = sessionStorage.getItem("token");
+
+      // ✅ FIX 4: Build dynamic query parameters incorporating active workspace scope
+      let url = `http://127.0.0.1:8000/dashboards?user_id=${userId}`;
+      if (wsId) {
+        url += `&workspace_id=${wsId}`;
+      }
+
+      const res = await fetch(url, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      });
+      
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       const data: Dashboard[] = await res.json();
-      const ownProjects = data.filter((p) => p.user_id === userId);
-      setProjects(ownProjects);
+      
+      setProjects(Array.isArray(data) ? data : []);
       setFetchState("success");
     } catch (err: any) {
       console.error("❌ Fetch error:", err);
@@ -156,10 +189,11 @@ export default function RecentView() {
     }
   }, []);
 
+  // ✅ FIX 5: Automatically re-run effect thread when workspace switches
   useEffect(() => {
     if (!currentUserId) return;
-    fetchProjects(currentUserId);
-  }, [currentUserId, fetchProjects]);
+    fetchProjects(currentUserId, workspaceId);
+  }, [currentUserId, workspaceId, fetchProjects]);
 
   const handleRename = async (id: number) => {
     const newName = prompt("Enter new project name:");
@@ -172,7 +206,10 @@ export default function RecentView() {
     try {
       await fetch(`http://127.0.0.1:8000/dashboards/${id}?user_id=${currentUserId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${sessionStorage.getItem("token")}` 
+        },
         body: JSON.stringify({ title: newName }),
       });
     } catch (err) {
@@ -197,14 +234,17 @@ export default function RecentView() {
     try {
       const res = await fetch(
         `http://127.0.0.1:8000/dashboards/${id}?user_id=${currentUserId}`,
-        { method: "DELETE" }
+        { 
+          method: "DELETE",
+          headers: {
+            "Authorization": `Bearer ${sessionStorage.getItem("token")}`
+          }
+        }
       );
 
       if (!res.ok) throw new Error("Delete failed");
 
-      // UI state updates instantly triggering our exit animations
       setProjects((prev) => prev.filter((p) => p.dashboard_id !== id));
-
       Swal.fire({ title: "Deleted!", icon: "success", timer: 1500, showConfirmButton: false });
     } catch (err) {
       console.error("❌ Delete error:", err);
@@ -219,7 +259,7 @@ export default function RecentView() {
   };
 
   if (!currentUserId) {
-    return <p className="text-gray-500">Please log in to view your projects.</p>;
+    return <p className="text-gray-500 p-4">Please log in to view your projects.</p>;
   }
 
   if (fetchState === "loading") {
@@ -242,7 +282,7 @@ export default function RecentView() {
           <span className="text-blue-600">uvicorn main:app --port 8000</span>
         </div>
         <button
-          onClick={() => fetchProjects(currentUserId)}
+          onClick={() => fetchProjects(currentUserId, workspaceId)}
           className="mt-2 flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition"
         >
           <RefreshCw size={14} /> Retry
@@ -259,12 +299,12 @@ export default function RecentView() {
         <p className="text-gray-500">No projects yet.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* ✨ AnimatePresence catches when React nodes unmount to run exit animations */}
           <AnimatePresence>
             {projects.map((project) => (
               <ProjectCard
                 key={project.dashboard_id}
                 project={project}
+                currentUserId={currentUserId}
                 handleDelete={handleDelete}
                 handleRename={handleRename}
                 handleShare={handleShare}

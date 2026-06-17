@@ -125,23 +125,14 @@ exports.signup = async (req, res) => {
 // UPDATE LAST ACTIVE (API)
 // =========================
 exports.updateLastActive = async (req, res) => {
-  const { user_id } = req.body;
+  const user_id = req.user.user_id; // from verified token, not req.body
 
   try {
     const result = await pool.query(
-      `
-      UPDATE users 
-      SET last_active = CURRENT_TIMESTAMP 
-      WHERE user_id = $1
-      RETURNING last_active
-      `,
+      `UPDATE users SET last_active = CURRENT_TIMESTAMP WHERE user_id = $1 RETURNING last_active`,
       [user_id]
     );
-
-    console.log("🟢 ACTIVE UPDATE:", result.rows);
-
     res.json({ success: true, last_active: result.rows[0]?.last_active });
-
   } catch (err) {
     console.error("❌ last_active error:", err);
     res.status(500).json({ message: "Server error" });
