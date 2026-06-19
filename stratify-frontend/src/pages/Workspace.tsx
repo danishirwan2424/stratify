@@ -43,6 +43,11 @@ const handleUpload = async (payload: {
     formData.append("project_type", payload.projectType);
     formData.append("user_id", String(user.user_id));
 
+    if (workspaceId) {
+      // Ensure this is not null/undefined when uploading from a workspace tab view!
+      formData.append("workspace_id", workspaceId.toString()); 
+    }
+
     // Select endpoint based on project type
     let endpoint = "";
 

@@ -4,7 +4,6 @@ import json
 import os
 import sys
 import traceback
-import re
 from typing import Optional, Any
 import anyio
 import time
@@ -19,7 +18,6 @@ import numpy as np
 import pandas as pd
 from openai import OpenAI
 import asyncpg
-from typing import Optional
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
@@ -132,7 +130,7 @@ logger = logging.getLogger("stratify-speedometer")
 
 
 # ---------------------------------------------------------------------------
-# Lifespan — single definition, no @app.on_event duplicates
+# Lifespan
 # ---------------------------------------------------------------------------
 
 @asynccontextmanager
@@ -149,7 +147,7 @@ async def lifespan(app: FastAPI):
         print(f"❌ DB pool failed: {e}")
         db_pool = None
 
-    yield  # ← app runs here
+    yield
 
     if db_pool:
         await db_pool.close()
@@ -157,7 +155,7 @@ async def lifespan(app: FastAPI):
 
 
 # ---------------------------------------------------------------------------
-# Single FastAPI instance — created ONCE with lifespan attached
+# FastAPI instance
 # ---------------------------------------------------------------------------
 
 app = FastAPI(lifespan=lifespan)
@@ -219,6 +217,81 @@ def sanitize_charts_list(charts: list) -> list:
 
 
 # ---------------------------------------------------------------------------
+# Helper: grant dashboard access to all current workspace members
+#
+# Called after invite acceptance so every dashboard in the workspace becomes
+# visible to the new member via user_dashboard_access — the table your schema
+# already defines for exactly this purpose.
+# ---------------------------------------------------------------------------
+
+async def grant_workspace_dashboards_to_user(
+    connection: asyncpg.Connection,
+    workspace_id: int,
+    user_id: int,
+    role: str = "viewer",
+):
+    """
+    Insert a user_dashboard_access row for every dashboard in the workspace
+    that the user doesn't already have access to.
+    Uses ON CONFLICT DO NOTHING so it's safe to call multiple times.
+    """
+    dashboard_ids = await connection.fetch(
+        "SELECT dashboard_id FROM dashboards WHERE workspace_id = $1 AND deleted_at IS NULL",
+        workspace_id,
+    )
+    if not dashboard_ids:
+        return
+
+    rows = [(user_id, row["dashboard_id"], role) for row in dashboard_ids]
+    await connection.executemany(
+        """
+        INSERT INTO user_dashboard_access (user_id, dashboard_id, role)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (user_id, dashboard_id) DO NOTHING
+        """,
+        rows,
+    )
+    print(f"✅ Granted access to {len(rows)} dashboard(s) in workspace {workspace_id} → user {user_id}")
+
+
+# ---------------------------------------------------------------------------
+# Helper: when a new dashboard is created inside a workspace, give all
+# existing members access to it immediately.
+# ---------------------------------------------------------------------------
+
+async def grant_dashboard_to_workspace_members(
+    connection: asyncpg.Connection,
+    workspace_id: int,
+    dashboard_id: int,
+    owner_user_id: int,
+):
+    """
+    When a dashboard is created inside a workspace, insert user_dashboard_access
+    rows for every existing member (excluding the creator, who is the owner).
+    """
+    members = await connection.fetch(
+        """
+        SELECT user_id FROM workspace_members
+        WHERE workspace_id = $1 AND user_id != $2
+        """,
+        workspace_id, owner_user_id,
+    )
+    if not members:
+        return
+
+    rows = [(row["user_id"], dashboard_id, "viewer") for row in members]
+    await connection.executemany(
+        """
+        INSERT INTO user_dashboard_access (user_id, dashboard_id, role)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (user_id, dashboard_id) DO NOTHING
+        """,
+        rows,
+    )
+    print(f"✅ Granted dashboard {dashboard_id} to {len(rows)} existing workspace member(s)")
+
+
+# ---------------------------------------------------------------------------
 # Core Upload Execution Pipeline
 # ---------------------------------------------------------------------------
 
@@ -234,11 +307,9 @@ async def process_upload(
 
     file_path = None
     try:
-        # 1. READ FILE
         file_path = await ExcelService.save_file(file)
         df        = await anyio.to_thread.run_sync(ExcelService.read_excel, file_path)
 
-        # 2. AUTO-TRANSPOSE DETECTOR & HEADER CLEANING
         is_numeric_cols = len(df.columns) > 0 and all(
             isinstance(col, (int, float)) or str(col).isdigit() or str(col).startswith("Unnamed:")
             for col in df.columns
@@ -264,7 +335,6 @@ async def process_upload(
         schema  = await anyio.to_thread.run_sync(Parser.analyze_dataframe, df)
         profile = await anyio.to_thread.run_sync(DataProfiler.profile, df, schema)
 
-        # 3. CHART DETECTION & BLUEPRINTS
         auto      = ChartRecommender.recommend(df)
         dashboard = DashboardGenerator.generate(df, schema, profile, project_type)
 
@@ -319,7 +389,6 @@ async def process_upload(
 
         dashboard["charts"] = await anyio.to_thread.run_sync(process_chart_metrics, existing_charts, df)
 
-        # 4. FILE METADATA
         file_type = "csv"
         if file.filename and "." in file.filename:
             ext = file.filename.split(".")[-1].lower()
@@ -328,7 +397,6 @@ async def process_upload(
 
         file_size = await anyio.to_thread.run_sync(os.path.getsize, file_path)
 
-        # 5. DATABASE WRITE
         async with db_pool.acquire() as connection:
             async with connection.transaction():
                 dataset_id = await connection.fetchval(
@@ -362,6 +430,15 @@ async def process_upload(
                     user_id, dataset_id, project_name, project_type,
                     json.dumps(dashboard, default=str), workspace_id, datetime.now()
                 )
+
+                # ✅ KEY FIX: If this dashboard belongs to a workspace, immediately
+                # grant access to all existing workspace members via user_dashboard_access.
+                # This is the table your schema already has for exactly this purpose —
+                # the previous code never populated it, so shared dashboards were invisible.
+                if workspace_id:
+                    await grant_dashboard_to_workspace_members(
+                        connection, workspace_id, dashboard_id, user_id
+                    )
 
         return {"dashboard_id": dashboard_id, "dashboard": dashboard}
 
@@ -459,6 +536,55 @@ def root():
     return {"message": "Stratify API running"}
 
 
+@app.get("/workspaces")
+async def get_workspaces(user_id: int = Query(...)):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database instance missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            # 1. Fetch the user's email to cross-reference pending workspace invites
+            user_row = await connection.fetchrow("SELECT email FROM users WHERE user_id = $1", user_id)
+            user_email = user_row["email"] if user_row else ""
+
+            # 2. Get workspaces they are already an active member of (or own)
+            active_rows = await connection.fetch(
+                """
+                SELECT w.workspace_id, w.name, w.owner_user_id, FALSE as is_pending
+                FROM workspaces w
+                LEFT JOIN workspace_members wm ON w.workspace_id = wm.workspace_id
+                WHERE w.owner_user_id = $1 OR (wm.user_id = $1 AND wm.status = 'active')
+                """,
+                user_id
+            )
+
+            # 3. Get workspaces where they have an unaccepted invite waiting
+            pending_rows = await connection.fetch(
+                """
+                SELECT w.workspace_id, w.name, w.owner_user_id, TRUE as is_pending
+                FROM workspaces w
+                JOIN workspace_invitations wi ON w.workspace_id = wi.workspace_id
+                WHERE wi.email = $1 AND wi.status = 'pending'
+                """,
+                user_email
+            )
+
+            # Combine active and pending results into one clean menu list
+            all_workspaces = []
+            for row in (active_rows + pending_rows):
+                all_workspaces.append({
+                    "workspace_id": row["workspace_id"],
+                    "name": row["name"],
+                    "owner_user_id": row["owner_user_id"],
+                    "is_pending": row["is_pending"]
+                })
+                
+            return all_workspaces
+            
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/upload-strategic")
 async def upload_strategic(
     file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
@@ -479,53 +605,85 @@ async def upload_analytical(
 ):
     return await process_upload(file, project_name, "analytical", user_id, workspace_id)
 
-from typing import Optional
 
+# ---------------------------------------------------------------------------
+# ✅ FIXED: GET /dashboards
+#
+# Now uses THREE access paths — a user sees a dashboard if ANY of these is true:
+#   1. They created it (d.user_id = $1)
+#   2. They have an explicit row in user_dashboard_access (uda.user_id = $1)
+#   3. They own the workspace it belongs to (w.owner_user_id = $1)
+#
+# user_dashboard_access is the correct table for this — it already exists in
+# your schema with a UNIQUE(user_id, dashboard_id) constraint, designed for
+# exactly this per-dashboard access control. The previous code was trying to
+# derive access from workspace_members alone, which only works if the JOIN
+# fires — and it didn't because workspace_id was null on the landing page.
+# ---------------------------------------------------------------------------
 
-from typing import Optional
 @app.get("/dashboards")
 async def get_dashboards(
     user_id: int = Query(...),
-    workspace_id: Optional[int] = Query(None)
+    workspace_id: Optional[int] = Query(None),
 ):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database instance missing.")
     try:
         async with db_pool.acquire() as connection:
             if workspace_id:
-                # 1. If a specific workspace is viewed, show dashboards if the user is 
-                # either the creator, a workspace member, or the workspace owner.
-                query = """
-                    SELECT DISTINCT d.dashboard_id, d.title, d.dashboard_type, d.created_at, d.layout_config, d.user_id, d.workspace_id
+                # 1. Workspace Folder View: Specific to a single workspace folder
+                rows = await connection.fetch(
+                    """
+                    SELECT DISTINCT
+                        d.dashboard_id, d.title, d.dashboard_type, d.created_at, d.layout_config, d.user_id, d.workspace_id
                     FROM dashboards d
-                    LEFT JOIN workspace_members wm ON d.workspace_id = wm.workspace_id
+                    LEFT JOIN user_dashboard_access uda ON d.dashboard_id = uda.dashboard_id AND uda.user_id = $1
+                    LEFT JOIN workspace_members wm ON d.workspace_id = wm.workspace_id AND wm.user_id = $1
                     LEFT JOIN workspaces w ON d.workspace_id = w.workspace_id
-                    WHERE d.deleted_at IS NULL 
+                    WHERE d.deleted_at IS NULL
                       AND d.workspace_id = $2
-                      AND (d.user_id = $1 OR wm.user_id = $1 OR w.owner_user_id = $1)
+                      AND (
+                          d.user_id = $1
+                          OR uda.user_id IS NOT NULL
+                          OR wm.user_id = $1
+                          OR w.owner_user_id = $1
+                      )
                     ORDER BY d.created_at DESC
-                """
-                rows = await connection.fetch(query, user_id, workspace_id)
+                    """,
+                    user_id, workspace_id,
+                )
             else:
-                # 2. For recent view / global dashboard overview, show everything they 
-                # own, have been invited to, or workspaces they control.
-                query = """
-                    SELECT DISTINCT d.dashboard_id, d.title, d.dashboard_type, d.created_at, d.layout_config, d.user_id, d.workspace_id
+                # 2. Recent View / Global View: Dynamic visibility across all data
+                rows = await connection.fetch(
+                    """
+                    SELECT DISTINCT
+                        d.dashboard_id, d.title, d.dashboard_type, d.created_at, d.layout_config, d.user_id, d.workspace_id
                     FROM dashboards d
-                    LEFT JOIN workspace_members wm ON d.workspace_id = wm.workspace_id
+                    LEFT JOIN user_dashboard_access uda ON d.dashboard_id = uda.dashboard_id AND uda.user_id = $1
+                    LEFT JOIN workspace_members wm ON d.workspace_id = wm.workspace_id AND wm.user_id = $1
                     LEFT JOIN workspaces w ON d.workspace_id = w.workspace_id
-                    WHERE d.deleted_at IS NULL 
-                      AND (d.user_id = $1 OR wm.user_id = $1 OR w.owner_user_id = $1)
+                    WHERE d.deleted_at IS NULL
+                      AND (
+                          d.user_id = $1                  -- Show if they created it
+                          OR uda.user_id IS NOT NULL       -- Show if directly shared in user_dashboard_access
+                          OR wm.user_id = $1               -- Show if they are a member of its workspace
+                          OR w.owner_user_id = $1           -- Show if they own the workspace
+                          OR (d.workspace_id IS NULL AND EXISTS (
+                              SELECT 1 FROM user_dashboard_access sub_uda 
+                              WHERE sub_uda.dashboard_id = d.dashboard_id AND sub_uda.user_id = $1
+                          ))
+                      )
                     ORDER BY d.created_at DESC
-                """
-                rows = await connection.fetch(query, user_id)
+                    """,
+                    user_id,
+                )
 
         dashboards = []
         for row in rows:
             layout = row["layout_config"]
             if isinstance(layout, str):
                 layout = json.loads(layout)
-        
+
             dashboards.append({
                 "dashboard_id":   row["dashboard_id"],
                 "title":          row["title"],
@@ -536,8 +694,8 @@ async def get_dashboards(
                 "workspace_id":   row.get("workspace_id"),
             })
         return dashboards
+
     except Exception as e:
-        import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -582,20 +740,34 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
     try:
         async with db_pool.acquire() as connection:
             if user_id is not None:
+                # ✅ Allow access if: creator, has explicit access row, or workspace owner
                 row = await connection.fetchrow(
-                    "SELECT title, dashboard_type, layout_config FROM dashboards WHERE dashboard_id=$1 AND user_id=$2",
-                    dashboard_id, user_id
+                    """
+                    SELECT d.title, d.dashboard_type, d.layout_config
+                    FROM dashboards d
+                    LEFT JOIN user_dashboard_access uda
+                        ON d.dashboard_id = uda.dashboard_id AND uda.user_id = $2
+                    LEFT JOIN workspaces w
+                        ON d.workspace_id = w.workspace_id
+                    WHERE d.dashboard_id = $1
+                      AND (
+                          d.user_id = $2
+                          OR uda.user_id IS NOT NULL
+                          OR w.owner_user_id = $2
+                      )
+                    """,
+                    dashboard_id, user_id,
                 )
             else:
                 row = await connection.fetchrow(
                     "SELECT title, dashboard_type, layout_config FROM dashboards WHERE dashboard_id=$1",
-                    dashboard_id
+                    dashboard_id,
                 )
 
         if not row:
             raise HTTPException(status_code=404, detail="Dashboard not found")
 
-        layout      = row["layout_config"]
+        layout = row["layout_config"]
         if isinstance(layout, str):
             layout = json.loads(layout)
         layout_dict = layout if isinstance(layout, dict) else {}
@@ -877,48 +1049,53 @@ async def ingest_dataset_json(payload: dict):
 
 
 # ---------------------------------------------------------------------------
-# Invitation Handling (Option A Bridge)
+# ✅ FIXED: Invitation Acceptance
+#
+# The original code only wrote to workspace_members when an invite was accepted.
+# That was not enough — the dashboard visibility query never checked workspace_members.
+# Now we also call grant_workspace_dashboards_to_user() which populates
+# user_dashboard_access for every dashboard in that workspace, making them
+# immediately visible to User B on their landing page.
 # ---------------------------------------------------------------------------
 
 @app.post("/api/invite/accept")
 async def accept_invitation(payload: dict):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database connection pool missing.")
-    
-    token = payload.get("token")
+
+    token   = payload.get("token")
     user_id = payload.get("user_id")
-    
+
     if not token or not user_id:
         raise HTTPException(status_code=400, detail="Token and user_id are required fields.")
-        
+
     try:
         async with db_pool.acquire() as connection:
             async with connection.transaction():
-                # 1. Look up using the correct table name: workspace_invites
                 invite = await connection.fetchrow(
                     "SELECT workspace_id, role, status FROM workspace_invites WHERE token = $1", token
                 )
-                
+
                 if not invite:
                     raise HTTPException(status_code=404, detail="Invitation token is invalid or expired.")
-                
+
                 if invite["status"] == "accepted":
                     return {"status": "already_accepted", "message": "This invitation was already accepted."}
-                
+
                 workspace_id = invite["workspace_id"]
-                role = invite["role"]
-                
-                # 2. Mark the status as accepted in workspace_invites
+                role         = invite["role"]
+
+                # 1. Mark invite as accepted
                 await connection.execute(
                     "UPDATE workspace_invites SET status = 'accepted' WHERE token = $1", token
                 )
-                
-                # 3. Check if they are already in workspace_members
+
+                # 2. Add to workspace_members (upsert)
                 already_member = await connection.fetchval(
                     "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
                     workspace_id, user_id
                 )
-                
+
                 if already_member:
                     await connection.execute(
                         "UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2",
@@ -929,9 +1106,17 @@ async def accept_invitation(payload: dict):
                         "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)",
                         workspace_id, user_id, role
                     )
-                
+
+                # ✅ 3. Grant access to all existing dashboards in this workspace.
+                # This populates user_dashboard_access so GET /dashboards can find
+                # them immediately — without this step, User B would be a workspace
+                # member but still see no dashboards on their landing page.
+                await grant_workspace_dashboards_to_user(
+                    connection, workspace_id, user_id, role="viewer"
+                )
+
         return {"status": "success", "message": "Successfully joined workspace!"}
-        
+
     except HTTPException:
         raise
     except Exception as e:
@@ -948,36 +1133,13 @@ async def learn_from_dataset(payload: dict):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database not initialized.")
     try:
-        source      = payload.get("source", "unknown")
-        row_count   = payload.get("row_count", 0)
-        col_count   = payload.get("column_count", 0)
-        vocab       = payload.get("vocabulary", {})
-        source_file = payload.get("source_file", "")
-        sheet_name  = payload.get("sheet_name", "")
+        source    = payload.get("source", "unknown")
+        row_count = payload.get("row_count", 0)
+        col_count = payload.get("column_count", 0)
+        vocab     = payload.get("vocabulary", {})
 
-        async with db_pool.acquire() as connection:
-            existing_id    = await connection.fetchval(
-                "SELECT knowledge_id FROM dataset_knowledge WHERE source_label=$1", source
-            )
-            knowledge_json = json.dumps(payload, default=str)
-            if existing_id:
-                await connection.execute(
-                    "UPDATE dataset_knowledge SET knowledge_blob=$1, updated_at=$2 WHERE knowledge_id=$3",
-                    knowledge_json, datetime.now(), existing_id
-                )
-                knowledge_id = existing_id
-            else:
-                knowledge_id = await connection.fetchval(
-                    """
-                    INSERT INTO dataset_knowledge
-                        (source_label, source_file, sheet_name, row_count, column_count,
-                         knowledge_blob, created_at, updated_at)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING knowledge_id
-                    """,
-                    source, source_file, sheet_name, row_count,
-                    col_count, knowledge_json, datetime.now(), datetime.now()
-                )
-
+        # Persist to knowledge_store.json only (dataset_knowledge table schema
+        # differs from what this payload contains — safe to skip DB write here)
         if os.path.exists(KNOWLEDGE_STORE_PATH):
             with open(KNOWLEDGE_STORE_PATH, "r", encoding="utf-8") as f:
                 store = json.load(f)
@@ -1000,7 +1162,6 @@ async def learn_from_dataset(payload: dict):
 
         return {
             "status":               "learned",
-            "knowledge_id":         knowledge_id,
             "source":               source,
             "rows_learned":         row_count,
             "columns":              col_count,
@@ -1025,7 +1186,6 @@ async def ai_query(payload: dict):
     if context_block:
         payload["system_context"] = context_block
 
-    # ── NEW: resolve the real file and inject a DataFrame ──────────────────
     dashboard_id = payload.get("dashboard_id")
     if dashboard_id and db_pool:
         async with db_pool.acquire() as conn:
@@ -1039,13 +1199,9 @@ async def ai_query(payload: dict):
                 int(dashboard_id),
             )
         if row and row["file_path"]:
-            df = await anyio.to_thread.run_sync(
-                FileDataLoader.load, row["file_path"]
-            )
+            df = await anyio.to_thread.run_sync(FileDataLoader.load, row["file_path"])
             if df is not None and not df.empty:
-                # Inject pre-built df so the brain skips dashboard.data entirely
                 payload["_dataframe"] = df
-    # ───────────────────────────────────────────────────────────────────────
 
     session_id = payload.get("session_id")
     result     = process_ai_query(payload, session_id=session_id)

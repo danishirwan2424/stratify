@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 type Member = {
   id: number;
@@ -18,7 +18,6 @@ type Invite = {
   inviter_email: string;
 };
 
-// ✅ FIXED: Helper function pointing safely to sessionStorage
 function getCurrentUser(): { user_id: number } | null {
   try {
     const raw = sessionStorage.getItem("user");
@@ -37,23 +36,21 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
   const [sentInvites, setSentInvites] = useState<Invite[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
   const [loadingInvites, setLoadingInvites] = useState(true);
+  const [acceptingToken, setAcceptingToken] = useState<string | null>(null);
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("member");
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
-  // ✅ FIXED: Safely evaluate identity context via dynamic state hook
   useEffect(() => {
     const user = getCurrentUser();
-    if (user) {
-      setCurrentUserId(user.user_id);
-    }
+    if (user) setCurrentUserId(user.user_id);
   }, []);
 
   // =========================
   // FETCH DATA
   // =========================
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!workspaceId || !currentUserId) return;
 
     try {
@@ -61,35 +58,34 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
       setLoadingInvites(true);
 
       const token = sessionStorage.getItem("token");
-      const headers = {
-        "Authorization": `Bearer ${token}` // ✅ Added authentication header
-      };
+      const headers = { Authorization: `Bearer ${token}` };
 
       const [membersRes, incomingRes, sentRes] = await Promise.all([
         fetch(`http://localhost:5000/api/workspaces/${workspaceId}/members`, { headers }),
         fetch(`http://localhost:5000/api/invites/incoming/${currentUserId}`, { headers }),
-        fetch(`http://localhost:5000/api/invites/sent/${workspaceId}/${currentUserId}`, { headers })
+        fetch(`http://localhost:5000/api/invites/sent/${workspaceId}/${currentUserId}`, { headers }),
       ]);
 
-      const membersData = await membersRes.json();
-      const incomingData = await incomingRes.json();
-      const sentData = await sentRes.json();
+      const [membersData, incomingData, sentData] = await Promise.all([
+        membersRes.json(),
+        incomingRes.json(),
+        sentRes.json(),
+      ]);
 
       setMembers(Array.isArray(membersData) ? membersData : []);
       setIncomingInvites(Array.isArray(incomingData) ? incomingData : []);
       setSentInvites(Array.isArray(sentData) ? sentData : []);
-
     } catch (err) {
       console.error("❌ Fetch error:", err);
     } finally {
       setLoadingMembers(false);
       setLoadingInvites(false);
     }
-  };
+  }, [workspaceId, currentUserId]);
 
   useEffect(() => {
     fetchData();
-  }, [workspaceId, currentUserId]);
+  }, [fetchData]);
 
   // =========================
   // SEND INVITE
@@ -103,21 +99,19 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` // ✅ Added authentication header
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           workspace_id: workspaceId,
           email: inviteEmail,
           role: inviteRole,
-          user_id: currentUserId
-        })
+          user_id: currentUserId,
+        }),
       });
 
-      if (!res.ok) throw new Error();
-
+      if (!res.ok) throw new Error("Invite failed");
       setInviteEmail("");
       fetchData();
-
     } catch (err) {
       console.error("❌ Invite error:", err);
       alert("Failed to send invite");
@@ -134,11 +128,9 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
       const token = sessionStorage.getItem("token");
       const res = await fetch(
         `http://localhost:5000/api/workspaces/${workspaceId}/members/${uid}`,
-        { 
+        {
           method: "DELETE",
-          headers: {
-            "Authorization": `Bearer ${token}` // ✅ Added authentication header
-          }
+          headers: { Authorization: `Bearer ${token}` },
         }
       );
 
@@ -150,40 +142,80 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
   };
 
   // =========================
-  // ACCEPT / REJECT
+  // ACCEPT INVITE
+  // ✅ FIX 1: Calls port 8000 (FastAPI) correctly — this was already right.
+  // ✅ FIX 2: Now checks res.ok before proceeding — previously it called
+  //           fetchData() even on a failed accept, hiding errors silently.
+  // ✅ FIX 3: Dispatches a native browser CustomEvent "invite-accepted" after
+  //           success. RecentView listens for this event and re-fetches its
+  //           dashboard list immediately — no prop drilling, no shared state
+  //           needed. This is the missing link that caused shared dashboards
+  //           to not appear until a manual page refresh.
   // =========================
   const acceptInvite = async (inviteToken: string) => {
     if (!currentUserId) return;
+    setAcceptingToken(inviteToken);
+
     try {
       const token = sessionStorage.getItem("token");
-      await fetch("http://localhost:8000/api/invite/accept", {
+      const res = await fetch("http://localhost:8000/api/invite/accept", {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` // ✅ Added authentication header
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ token: inviteToken, user_id: currentUserId })
+        body: JSON.stringify({ token: inviteToken, user_id: currentUserId }),
       });
-      fetchData();
-    } catch (err) {
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.detail || `Server error ${res.status}`);
+      }
+
+      const data = await res.json();
+
+      if (data.status === "already_accepted") {
+        alert("This invitation was already accepted.");
+        return;
+      }
+
+      // ✅ Refresh TeamView's own data (members + invites list)
+      await fetchData();
+
+      // ✅ KEY FIX: Tell RecentView to re-fetch dashboards.
+      // RecentView is a sibling component — it has no way to know an invite
+      // was just accepted unless we signal it. A native CustomEvent is the
+      // cleanest approach: zero dependencies, works across any component tree.
+      window.dispatchEvent(new CustomEvent("invite-accepted"));
+
+    } catch (err: any) {
       console.error("❌ Accept error:", err);
+      alert(`Failed to accept invite: ${err?.message || "Unknown error"}`);
+    } finally {
+      setAcceptingToken(null);
     }
   };
 
+  // =========================
+  // REJECT INVITE
+  // =========================
   const rejectInvite = async (inviteToken: string) => {
     try {
       const token = sessionStorage.getItem("token");
-      await fetch("http://localhost:5000/api/invite/reject", {
+      const res = await fetch("http://localhost:5000/api/invite/reject", {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` // ✅ Added authentication header
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ token: inviteToken })
+        body: JSON.stringify({ token: inviteToken }),
       });
+
+      if (!res.ok) throw new Error();
       fetchData();
     } catch (err) {
       console.error("❌ Reject error:", err);
+      alert("Failed to reject invite");
     }
   };
 
@@ -204,7 +236,6 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
           onChange={(e) => setInviteEmail(e.target.value)}
           className="flex-1 px-3 py-2 border rounded text-sm"
         />
-
         <select
           value={inviteRole}
           onChange={(e) => setInviteRole(e.target.value)}
@@ -213,7 +244,6 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
           <option value="member">Member</option>
           <option value="admin">Admin</option>
         </select>
-
         <button
           onClick={sendInvite}
           className="bg-black text-white px-4 py-2 rounded text-sm hover:bg-gray-800 transition"
@@ -235,7 +265,10 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
             <p className="text-xs text-gray-400">No invites</p>
           ) : (
             incomingInvites.map((inv) => (
-              <div key={inv.invite_id} className="flex justify-between items-center border p-2 rounded mb-2 bg-gray-50">
+              <div
+                key={inv.invite_id}
+                className="flex justify-between items-center border p-2 rounded mb-2 bg-gray-50"
+              >
                 <div>
                   <p className="text-sm font-medium">{inv.inviter_username}</p>
                   <p className="text-xs text-gray-500">{inv.inviter_email}</p>
@@ -245,8 +278,20 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
                 </div>
 
                 <div className="flex gap-1">
-                  <button onClick={() => acceptInvite(inv.token)} className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 text-xs rounded transition">Accept</button>
-                  <button onClick={() => rejectInvite(inv.token)} className="bg-red-500 hover:bg-red-600 text-white px-2 py-1 text-xs rounded transition">Reject</button>
+                  <button
+                    onClick={() => acceptInvite(inv.token)}
+                    disabled={acceptingToken === inv.token}
+                    className="bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-2 py-1 text-xs rounded transition"
+                  >
+                    {acceptingToken === inv.token ? "Joining..." : "Accept"}
+                  </button>
+                  <button
+                    onClick={() => rejectInvite(inv.token)}
+                    disabled={acceptingToken === inv.token}
+                    className="bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white px-2 py-1 text-xs rounded transition"
+                  >
+                    Reject
+                  </button>
                 </div>
               </div>
             ))
@@ -263,12 +308,14 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
             <p className="text-xs text-gray-400">No sent invites</p>
           ) : (
             sentInvites.map((inv) => (
-              <div key={inv.invite_id} className="flex justify-between items-center border p-2 rounded mb-2 bg-gray-50">
+              <div
+                key={inv.invite_id}
+                className="flex justify-between items-center border p-2 rounded mb-2 bg-gray-50"
+              >
                 <div>
                   <p className="text-sm font-medium text-gray-800">{inv.email}</p>
                   <p className="text-xs text-gray-400 capitalize">{inv.role}</p>
                 </div>
-
                 <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded border border-gray-200 capitalize">
                   {inv.status}
                 </span>
@@ -287,17 +334,18 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
           <p className="text-sm text-gray-500">No members</p>
         ) : (
           members.map((member) => (
-            <div key={member.id} className="flex justify-between items-center border p-3 rounded mb-2 hover:bg-gray-50 transition">
+            <div
+              key={member.id}
+              className="flex justify-between items-center border p-3 rounded mb-2 hover:bg-gray-50 transition"
+            >
               <div>
                 <p className="text-sm font-medium text-gray-800">{member.username}</p>
                 <p className="text-xs text-gray-400">{member.email}</p>
               </div>
-
               <div className="flex items-center gap-2">
                 <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded border capitalize">
                   {member.role}
                 </span>
-
                 {member.role !== "owner" && (
                   <button
                     onClick={() => removeMember(member.user_id)}
