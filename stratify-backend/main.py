@@ -8,6 +8,7 @@ from typing import Optional, Any
 import anyio
 import time
 import logging
+from pydantic import BaseModel, EmailStr
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, File, Form, HTTPException, Query, UploadFile
@@ -546,23 +547,26 @@ async def get_workspaces(user_id: int = Query(...)):
             user_row = await connection.fetchrow("SELECT email FROM users WHERE user_id = $1", user_id)
             user_email = user_row["email"] if user_row else ""
 
-            # 2. Get workspaces they are already an active member of (or own)
+            # 2. Get workspaces they are already an active member of (or own).
+            # ✅ FIX: workspace_members has no 'status' column — removed that predicate.
+            #         The DISTINCT prevents duplicates when a user is both owner and member.
             active_rows = await connection.fetch(
                 """
-                SELECT w.workspace_id, w.name, w.owner_user_id, FALSE as is_pending
+                SELECT DISTINCT w.workspace_id, w.name, w.owner_user_id, FALSE AS is_pending
                 FROM workspaces w
-                LEFT JOIN workspace_members wm ON w.workspace_id = wm.workspace_id
-                WHERE w.owner_user_id = $1 OR (wm.user_id = $1 AND wm.status = 'active')
+                LEFT JOIN workspace_members wm ON w.workspace_id = wm.workspace_id AND wm.user_id = $1
+                WHERE w.owner_user_id = $1 OR wm.user_id = $1
                 """,
                 user_id
             )
 
-            # 3. Get workspaces where they have an unaccepted invite waiting
+            # 3. Get workspaces where they have an unaccepted invite waiting.
+            # ✅ FIX: table is workspace_invites, not workspace_invitations.
             pending_rows = await connection.fetch(
                 """
-                SELECT w.workspace_id, w.name, w.owner_user_id, TRUE as is_pending
+                SELECT w.workspace_id, w.name, w.owner_user_id, TRUE AS is_pending
                 FROM workspaces w
-                JOIN workspace_invitations wi ON w.workspace_id = wi.workspace_id
+                JOIN workspace_invites wi ON w.workspace_id = wi.workspace_id
                 WHERE wi.email = $1 AND wi.status = 'pending'
                 """,
                 user_email
@@ -740,7 +744,9 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
     try:
         async with db_pool.acquire() as connection:
             if user_id is not None:
-                # ✅ Allow access if: creator, has explicit access row, or workspace owner
+                # ✅ FIX: Also check workspace_members so a user who joined a
+                # workspace (but whose user_dashboard_access rows weren't yet
+                # backfilled) can still open any dashboard in that workspace.
                 row = await connection.fetchrow(
                     """
                     SELECT d.title, d.dashboard_type, d.layout_config
@@ -749,11 +755,14 @@ async def get_dashboard(dashboard_id: int, user_id: int = Query(default=None)):
                         ON d.dashboard_id = uda.dashboard_id AND uda.user_id = $2
                     LEFT JOIN workspaces w
                         ON d.workspace_id = w.workspace_id
+                    LEFT JOIN workspace_members wm
+                        ON d.workspace_id = wm.workspace_id AND wm.user_id = $2
                     WHERE d.dashboard_id = $1
                       AND (
                           d.user_id = $2
                           OR uda.user_id IS NOT NULL
                           OR w.owner_user_id = $2
+                          OR wm.user_id IS NOT NULL
                       )
                     """,
                     dashboard_id, user_id,
@@ -1046,6 +1055,138 @@ async def ingest_dataset_json(payload: dict):
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+    
+
+
+
+# ---------------------------------------------------------------------------
+# User Profile Notifications
+# ---------------------------------------------------------------------------
+# 1. Update the payload properties to map cleanly to your features
+class NotificationSettingsPayload(BaseModel):
+    enable_workspace_activity: bool       # Workspace Activity Summary
+    enable_security_alerts: bool          # Security & Account Alerts
+    enable_ai_prompts_summary: bool       # AI Recommendation Engine Prompts
+
+# 2. Fix the GET Endpoint to fetch your custom altered columns
+@app.get("/api/users/{user_id}/notifications")
+async def get_user_notifications(user_id: int):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database engine missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            row = await connection.fetchrow(
+                """
+                SELECT enable_workspace_activity, enable_security_alerts, enable_ai_prompts_summary 
+                FROM users WHERE user_id = $1
+                """, 
+                user_id
+            )
+            if not row:
+                raise HTTPException(status_code=404, detail="User records not found.")
+            return dict(row)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database fetch error: {str(e)}")
+
+# 3. Add the complete PUT Endpoint to capture frontend state changes
+@app.put("/api/users/{user_id}/notifications")
+async def update_user_notifications(user_id: int, payload: NotificationSettingsPayload):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database engine missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            await connection.execute(
+                """
+                UPDATE users 
+                SET enable_workspace_activity = $1, 
+                    enable_security_alerts = $2, 
+                    enable_ai_prompts_summary = $3
+                WHERE user_id = $4
+                """,
+                payload.enable_workspace_activity,
+                payload.enable_security_alerts,
+                payload.enable_ai_prompts_summary,
+                user_id
+            )
+            return {"status": "success", "message": "Notification preferences updated successfully."}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database update error: {str(e)}")
+    
+
+
+
+# PUT: Modify individual states
+@app.put("/api/users/{user_id}/notifications")
+async def update_user_notifications(user_id: int, payload: NotificationSettingsPayload):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database engine missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            await connection.execute(
+                """
+                UPDATE users 
+                SET notify_email_activity = $1, notify_email_security = $2, notify_push_suggestions = $3
+                WHERE user_id = $4
+                """,
+                payload.notify_email_activity, payload.notify_email_security, payload.notify_push_suggestions, user_id
+            )
+            return {"status": "success", "message": "Notification preferences synced successfully."}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database update failure: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# User Profile Updates
+# ---------------------------------------------------------------------------
+class ProfileUpdatePayload(BaseModel):
+    username: str
+    email: EmailStr
+    password: Optional[str] = None
+
+@app.put("/api/users/{user_id}")
+async def update_user_profile(user_id: int, payload: ProfileUpdatePayload):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database not initialized.")
+    try:
+        async with db_pool.acquire() as connection:
+            # Prevent email collision checks across alternate accounts
+            collision = await connection.fetchval(
+                "SELECT 1 FROM users WHERE email = $1 AND user_id != $2", payload.email, user_id
+            )
+            if collision:
+                raise HTTPException(status_code=400, detail="This email address is already taken.")
+
+            if payload.password and payload.password.strip():
+                # If a new password is typed, update password alongside fields
+                await connection.execute(
+                    """
+                    UPDATE users 
+                    SET username = $1, email = $2, password = $3, last_active = NOW() 
+                    WHERE user_id = $4
+                    """,
+                    payload.username, payload.email, payload.password, user_id
+                )
+            else:
+                # Keep existing password unchanged
+                await connection.execute(
+                    """
+                    UPDATE users 
+                    SET username = $1, email = $2, last_active = NOW() 
+                    WHERE user_id = $3
+                    """,
+                    payload.username, payload.email, user_id
+                )
+
+            # Pull and return the freshly updated user record row
+            updated_user = await connection.fetchrow(
+                "SELECT user_id, username, email, role, avatar_url, last_active, last_login FROM users WHERE user_id = $1",
+                user_id
+            )
+            return {"status": "success", "user": dict(updated_user)}
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database update failed: {str(e)}")
 
 
 # ---------------------------------------------------------------------------
@@ -1060,6 +1201,9 @@ async def ingest_dataset_json(payload: dict):
 
 @app.post("/api/invite/accept")
 async def accept_invitation(payload: dict):
+    print("\n--- 📥 RECEIVED /api/invite/accept REQUEST ---")
+    print(f"Payload data received: {payload}")
+
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database connection pool missing.")
 
@@ -1072,56 +1216,342 @@ async def accept_invitation(payload: dict):
     try:
         async with db_pool.acquire() as connection:
             async with connection.transaction():
+                # 1. Fetch details of the invitation using 'created_by' instead of 'user_id'
                 invite = await connection.fetchrow(
-                    "SELECT workspace_id, role, status FROM workspace_invites WHERE token = $1", token
+                    """
+                    SELECT workspace_id, role, status, created_by as inviter_id 
+                    FROM workspace_invites 
+                    WHERE token = $1
+                    """, 
+                    token
                 )
 
                 if not invite:
+                    print(f"❌ FAILED: No invitation row found matching token: {token}")
                     raise HTTPException(status_code=404, detail="Invitation token is invalid or expired.")
-
-                if invite["status"] == "accepted":
-                    return {"status": "already_accepted", "message": "This invitation was already accepted."}
 
                 workspace_id = invite["workspace_id"]
                 role         = invite["role"]
+                inviter_id   = invite["inviter_id"]
 
-                # 1. Mark invite as accepted
+                print(f"🔗 FOUND INVITATION: Workspace ID: {workspace_id} | Inviter ID: {inviter_id} | Role: {role}")
+
+                if invite["status"] == "accepted":
+                    print("⚠️ WARNING: This invitation has already been accepted previously.")
+                    return {"status": "already_accepted", "message": "This invitation was already accepted."}
+
+                # 2. Mark invite as accepted
                 await connection.execute(
                     "UPDATE workspace_invites SET status = 'accepted' WHERE token = $1", token
                 )
+                print("✅ UPDATED: Invitation table status set to 'accepted'.")
 
-                # 2. Add to workspace_members (upsert)
+                # 3. Add user to workspace_members (upsert)
                 already_member = await connection.fetchval(
                     "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
-                    workspace_id, user_id
+                    workspace_id, int(user_id)
                 )
 
                 if already_member:
                     await connection.execute(
                         "UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2",
-                        workspace_id, user_id, role
+                        workspace_id, int(user_id), role
                     )
+                    print(f"🔄 UPSERT: User {user_id} was already in workspace {workspace_id}.")
                 else:
                     await connection.execute(
                         "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)",
-                        workspace_id, user_id, role
+                        workspace_id, int(user_id), role
                     )
+                    print(f"📝 INSERT: User {user_id} added to workspace_members as '{role}'.")
 
-                # ✅ 3. Grant access to all existing dashboards in this workspace.
-                # This populates user_dashboard_access so GET /dashboards can find
-                # them immediately — without this step, User B would be a workspace
-                # member but still see no dashboards on their landing page.
-                await grant_workspace_dashboards_to_user(
-                    connection, workspace_id, user_id, role="viewer"
+                # 🚀 4. Broadened Match: Link dashboards belonging to this workspace OR dashboards owned by the inviter
+                dashboards = await connection.fetch(
+                    """
+                    SELECT dashboard_id, title, workspace_id, user_id
+                    FROM dashboards 
+                    WHERE (workspace_id = $1 OR user_id = $2)
+                      AND deleted_at IS NULL
+                    """,
+                    workspace_id, inviter_id
                 )
 
-        return {"status": "success", "message": "Successfully joined workspace!"}
+                print(f"📋 QUERY MATCHES: Found {len(dashboards)} dashboards via matching workspace or inviter ownership fallback.")
+
+                # Loop through and link rows into user_dashboard_access for User B
+                for db in dashboards:
+                    assigned_role = 'viewer' if role == 'member' else 'editor'
+                    
+                    await connection.execute(
+                        """
+                        INSERT INTO user_dashboard_access (user_id, dashboard_id, role)
+                        VALUES ($1, $2, $3)
+                        ON CONFLICT (user_id, dashboard_id) DO UPDATE SET role = EXCLUDED.role
+                        """,
+                        int(user_id), db["dashboard_id"], assigned_role
+                    )
+                    print(f"   👉 Linked Access: User ID {user_id} ──► Dashboard #{db['dashboard_id']} ('{db['title']}') as [{assigned_role}]")
+
+        print("🎉 SUCCESS: Invite acceptance transaction committed successfully!\n")
+        return {"status": "success", "message": "Successfully joined workspace and synced all dashboards!"}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print("💥 CRITICAL DATABASE TRANSACTION ERROR:")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to process invite acceptance: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# ✅ NEW: Invitation Rejection
+#
+# TeamView was calling port 5000 (Express) for reject, which was wrong —
+# workspace_invites lives in PostgreSQL, managed by this FastAPI server.
+# This endpoint marks the invite as 'rejected' so it disappears from the
+# incoming invites list and cannot be re-used.
+# ---------------------------------------------------------------------------
+
+@app.post("/api/invite/reject")
+async def reject_invitation(payload: dict):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+
+    token = payload.get("token")
+    if not token:
+        raise HTTPException(status_code=400, detail="Token is required.")
+
+    try:
+        async with db_pool.acquire() as connection:
+            invite = await connection.fetchrow(
+                "SELECT invite_id, status FROM workspace_invites WHERE token = $1", token
+            )
+            if not invite:
+                raise HTTPException(status_code=404, detail="Invitation token is invalid or expired.")
+
+            if invite["status"] in ("accepted", "rejected"):
+                return {"status": invite["status"], "message": f"Invite already {invite['status']}."}
+
+            await connection.execute(
+                "UPDATE workspace_invites SET status = 'rejected' WHERE token = $1", token
+            )
+
+        return {"status": "rejected", "message": "Invitation rejected successfully."}
 
     except HTTPException:
         raise
     except Exception as e:
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Failed to process invite acceptance: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to reject invitation: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# Invite & Workspace Query Endpoints  (FastAPI port 8000)
+#
+# TeamView was calling port 5000 (Express) for member lists and invite
+# queries, but the Express workspace router only has two routes:
+#   GET  /workspaces/:id/members
+#   DELETE /workspaces/:id/members/:uid
+# There are NO invite-read routes in Express at all.
+# All of these are now served by FastAPI so every invite operation
+# (send, list incoming, list sent, accept, reject) uses port 8000.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/invites/incoming/{user_id}")
+async def get_incoming_invites(user_id: int):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            user_row = await connection.fetchrow(
+                "SELECT email FROM users WHERE user_id = $1", user_id
+            )
+            if not user_row:
+                raise HTTPException(status_code=404, detail="User not found.")
+
+            rows = await connection.fetch(
+                """
+                SELECT
+                    wi.invite_id,
+                    wi.email,
+                    wi.role,
+                    wi.status,
+                    wi.token,
+                    u.username  AS inviter_username,
+                    u.email     AS inviter_email
+                FROM workspace_invites wi
+                JOIN users u ON wi.created_by = u.user_id
+                WHERE wi.email = $1
+                  AND wi.status = 'pending'
+                  AND wi.expires_at > NOW()
+                ORDER BY wi.created_at DESC
+                """,
+                user_row["email"],
+            )
+
+        return [
+            {
+                "invite_id":        row["invite_id"],
+                "email":            row["email"],
+                "role":             row["role"],
+                "status":           row["status"],
+                "token":            row["token"],
+                "inviter_username": row["inviter_username"],
+                "inviter_email":    row["inviter_email"],
+            }
+            for row in rows
+        ]
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/invites/sent/{workspace_id}/{user_id}")
+async def get_sent_invites(workspace_id: int, user_id: int):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT invite_id, email, role, status, token
+                FROM workspace_invites
+                WHERE workspace_id = $1
+                  AND created_by  = $2
+                ORDER BY created_at DESC
+                """,
+                workspace_id, user_id,
+            )
+        return [
+            {
+                "invite_id": row["invite_id"],
+                "email":     row["email"],
+                "role":      row["role"],
+                "status":    row["status"],
+                "token":     row["token"],
+            }
+            for row in rows
+        ]
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/workspaces/{workspace_id}/members")
+async def get_workspace_members_fastapi(workspace_id: int):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT wm.id, wm.user_id, wm.role, u.username, u.email
+                FROM workspace_members wm
+                JOIN users u ON wm.user_id = u.user_id
+                WHERE wm.workspace_id = $1
+                ORDER BY
+                    CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+                    u.username
+                """,
+                workspace_id,
+            )
+        return [
+            {
+                "id":       row["id"],
+                "user_id":  row["user_id"],
+                "username": row["username"],
+                "email":    row["email"],
+                "role":     row["role"],
+            }
+            for row in rows
+        ]
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/workspaces/{workspace_id}/members/{user_id}")
+async def remove_workspace_member_fastapi(workspace_id: int, user_id: int):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            async with connection.transaction():
+                result = await connection.execute(
+                    "DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
+                    workspace_id, user_id,
+                )
+                if result == "DELETE 0":
+                    raise HTTPException(status_code=404, detail="Member not found in workspace.")
+                # Also revoke dashboard access rows for this workspace
+                await connection.execute(
+                    """
+                    DELETE FROM user_dashboard_access
+                    WHERE user_id = $1
+                      AND dashboard_id IN (
+                          SELECT dashboard_id FROM dashboards WHERE workspace_id = $2
+                      )
+                    """,
+                    user_id, workspace_id,
+                )
+        return {"message": "Member removed successfully."}
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/invite")
+async def send_invite_fastapi(payload: dict):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+
+    workspace_id = payload.get("workspace_id")
+    email        = (payload.get("email") or "").strip().lower()
+    role         = payload.get("role", "member")
+    user_id      = payload.get("user_id")
+
+    if not workspace_id or not email or not user_id:
+        raise HTTPException(status_code=400, detail="workspace_id, email, and user_id are required.")
+
+    import secrets
+    from datetime import timedelta
+
+    try:
+        async with db_pool.acquire() as connection:
+            existing = await connection.fetchval(
+                """
+                SELECT invite_id FROM workspace_invites
+                WHERE workspace_id = $1 AND email = $2 AND status = 'pending'
+                """,
+                workspace_id, email,
+            )
+            if existing:
+                raise HTTPException(status_code=409, detail="A pending invite already exists for this email.")
+
+            token      = secrets.token_urlsafe(32)
+            expires_at = datetime.now() + timedelta(days=7)
+
+            invite_id = await connection.fetchval(
+                """
+                INSERT INTO workspace_invites
+                    (workspace_id, email, role, token, status, expires_at, created_by)
+                VALUES ($1, $2, $3, $4, 'pending', $5, $6)
+                RETURNING invite_id
+                """,
+                workspace_id, email, role, token, expires_at, user_id,
+            )
+
+        return {"invite_id": invite_id, "token": token, "message": "Invite sent successfully."}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ---------------------------------------------------------------------------

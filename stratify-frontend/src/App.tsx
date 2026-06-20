@@ -8,22 +8,32 @@ import Workspace from "./pages/Workspace";
 import ProtectedRoute from "./components/ProtectedRoute";
 import DashboardPage from "./components/dashboard/DashboardPage";
 import SuperAdminPage from "./pages/SuperAdminPage";
+import UserProfile from "./pages/UserProfile";
+
+type User = {
+  user_id?: string;
+};
 
 function App() {
   // ✅ Switch from localStorage to sessionStorage
   const userString = sessionStorage.getItem("user");
-  let user: any = {};
+  let user: User | null = null;
   
   try {
     if (userString) {
-      user = JSON.parse(userString);
+      const parsed = JSON.parse(userString);
+      if (typeof parsed === "object" && parsed !== null) {
+        user = parsed as User;
+      }
     }
   } catch (e) {
     console.error("Failed to parse user session", e);
   }
 
+  const userId = user?.user_id;
+
   useEffect(() => {
-    if (!user || !user.user_id) return;
+    if (!userId) return;
 
     const interval = setInterval(() => {
       // ✅ Grab the tab-specific token
@@ -36,7 +46,7 @@ function App() {
           // ✅ Crucial: Pass the bearer token to clear your verifyToken middleware
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify({ user_id: user.user_id }),
+        body: JSON.stringify({ user_id: userId }),
       })
       .then(res => {
         if (!res.ok) console.warn("Activity ping rejected:", res.status);
@@ -78,6 +88,15 @@ function App() {
           element={
             <ProtectedRoute>
               <SuperAdminPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <UserProfile />
             </ProtectedRoute>
           }
         />

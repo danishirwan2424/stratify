@@ -6,7 +6,13 @@ import Swal from "sweetalert2";
 
 type MenuType = "user" | "settings" | null;
 
-export default function TopBar({ onOpenSettings }: any) {
+// 🆕 Step 1: Add 'onNavigateAccount' to your component's TypeScript props structure
+interface TopBarProps {
+  onOpenSettings: () => void;
+  onNavigateAccount: () => void;
+}
+
+export default function TopBar({ onOpenSettings, onNavigateAccount }: TopBarProps) {
   const [openMenu, setOpenMenu] = useState<MenuType>(null);
 
   // 🔥 SETTINGS STATE
@@ -85,49 +91,53 @@ export default function TopBar({ onOpenSettings }: any) {
         <Input placeholder="Search datasets..." className="max-w-md" />
       </div>
 
-{/* Actions */}
-<div className="w-1/4 flex justify-end gap-4 relative">
+      {/* Actions */}
+      <div className="w-1/4 flex justify-end gap-4 relative">
 
-  <button><HelpCircle size={20} /></button>
+        <button><HelpCircle size={20} /></button>
 
-  {/* ⚙️ SETTINGS (POPUP) */}
-  <button onClick={onOpenSettings}>
-    <Settings size={20} />
-  </button>
+        {/* ⚙️ SETTINGS (POPUP) */}
+        <button onClick={onOpenSettings}>
+          <Settings size={20} />
+        </button>
 
-  {/* 👤 USER */}
-  <button
-    onClick={(e) => {
-      e.stopPropagation();
-      setOpenMenu(prev => (prev === "user" ? null : "user"));
-    }}
-  >
-    <User size={20} />
-  </button>
+        {/* 👤 USER */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpenMenu(prev => (prev === "user" ? null : "user"));
+          }}
+        >
+          <User size={20} />
+        </button>
 
-  {/* 👤 USER MENU */}
-  {openMenu === "user" && (
-    <div
-      className="absolute right-0 top-10 w-44 bg-white border rounded-lg shadow-lg z-20"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <button
-        onClick={() => (window.location.href = "/account")}
-        className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm"
-      >
-        Manage Account
-      </button>
+        {/* 👤 USER MENU */}
+        {openMenu === "user" && (
+          <div
+            className="absolute right-0 top-10 w-44 bg-white border rounded-lg shadow-lg z-20"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* 🆕 Step 2: Swap the window.location redirect for the layout state updater */}
+            <button
+              onClick={() => {
+                setOpenMenu(null); // Close the dropdown context
+                if (onNavigateAccount) onNavigateAccount(); // Fire the dashboard switcher view
+              }}
+              className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm"
+            >
+              Manage Account
+            </button>
 
-      <button
-        onClick={handleSignOut}
-        className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600 text-sm"
-      >
-        Sign Out
-      </button>
-    </div>
-  )}
+            <button
+              onClick={handleSignOut}
+              className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600 text-sm"
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
 
-</div>
+      </div>
     </div>
   );
 }

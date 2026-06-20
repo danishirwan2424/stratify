@@ -253,16 +253,23 @@ export default function RecentView({ workspaceId }: { workspaceId: number | null
     fetchProjects(currentUserId, workspaceId);
   }, [currentUserId, workspaceId, fetchProjects]);
 
-  // ✅ KEY FIX: Listen for "invite-accepted" fired by TeamView after a
-  // successful POST /api/invite/accept. At that point the backend has
-  // already written user_dashboard_access rows, so re-fetching here
-  // immediately surfaces the shared dashboards in "Shared with Me"
-  // without requiring a manual page refresh.
+  // ✅ KEY FIX: Two-path refresh after invite acceptance.
+  //
+  // PATH 1 — window event (RecentView IS mounted while TeamView fires):
+  // TeamView dispatches 'invite-accepted' after a successful accept.
+  // We re-fetch immediately so shared dashboards appear without a page reload.
+  //
+  // PATH 2 — sessionStorage flag (RecentView was NOT mounted when the
+  // event fired, e.g. user was on the Team tab and then switched to Recent):
+  // TeamView also sets sessionStorage.setItem('pendingDashboardRefresh', '1').
+  // On mount / tab-switch, RecentView checks for this flag and re-fetches
+  // if found, then clears it.
   useEffect(() => {
     const handleInviteAccepted = () => {
       const { userId, wsId } = latestArgs.current;
       if (userId !== null) {
-        console.log("📬 invite-accepted — re-fetching dashboards");
+        console.log("📬 invite-accepted event — re-fetching dashboards");
+        sessionStorage.removeItem("pendingDashboardRefresh");
         fetchProjects(userId, wsId);
       }
     };
@@ -270,6 +277,18 @@ export default function RecentView({ workspaceId }: { workspaceId: number | null
     window.addEventListener("invite-accepted", handleInviteAccepted);
     return () => window.removeEventListener("invite-accepted", handleInviteAccepted);
   }, [fetchProjects]);
+
+  // PATH 2: on every mount (e.g. user switches to Recent tab after accepting
+  // an invite on the Team tab), check the sessionStorage flag and re-fetch.
+  useEffect(() => {
+    if (currentUserId === null) return;
+    const pending = sessionStorage.getItem("pendingDashboardRefresh");
+    if (pending === "1") {
+      console.log("📬 pendingDashboardRefresh flag found — re-fetching on mount");
+      sessionStorage.removeItem("pendingDashboardRefresh");
+      fetchProjects(currentUserId, workspaceId);
+    }
+  }, [currentUserId, workspaceId, fetchProjects]);
 
   const myProjects = projects.filter((p) => p.user_id === currentUserId);
   const sharedProjects = projects.filter((p) => p.user_id !== currentUserId);

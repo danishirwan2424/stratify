@@ -61,9 +61,9 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
       const headers = { Authorization: `Bearer ${token}` };
 
       const [membersRes, incomingRes, sentRes] = await Promise.all([
-        fetch(`http://localhost:5000/api/workspaces/${workspaceId}/members`, { headers }),
-        fetch(`http://localhost:5000/api/invites/incoming/${currentUserId}`, { headers }),
-        fetch(`http://localhost:5000/api/invites/sent/${workspaceId}/${currentUserId}`, { headers }),
+        fetch(`http://localhost:8000/api/workspaces/${workspaceId}/members`, { headers }),
+        fetch(`http://localhost:8000/api/invites/incoming/${currentUserId}`, { headers }),
+        fetch(`http://localhost:8000/api/invites/sent/${workspaceId}/${currentUserId}`, { headers }),
       ]);
 
       const [membersData, incomingData, sentData] = await Promise.all([
@@ -95,7 +95,7 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
 
     try {
       const token = sessionStorage.getItem("token");
-      const res = await fetch("http://localhost:5000/api/invite", {
+      const res = await fetch("http://localhost:8000/api/invite", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -127,7 +127,7 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
     try {
       const token = sessionStorage.getItem("token");
       const res = await fetch(
-        `http://localhost:5000/api/workspaces/${workspaceId}/members/${uid}`,
+        `http://localhost:8000/api/workspaces/${workspaceId}/members/${uid}`,
         {
           method: "DELETE",
           headers: { Authorization: `Bearer ${token}` },
@@ -143,18 +143,19 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
 
   // =========================
   // ACCEPT INVITE
-  // ✅ FIX 1: Calls port 8000 (FastAPI) correctly — this was already right.
-  // ✅ FIX 2: Now checks res.ok before proceeding — previously it called
-  //           fetchData() even on a failed accept, hiding errors silently.
-  // ✅ FIX 3: Dispatches a native browser CustomEvent "invite-accepted" after
-  //           success. RecentView listens for this event and re-fetches its
-  //           dashboard list immediately — no prop drilling, no shared state
-  //           needed. This is the missing link that caused shared dashboards
-  //           to not appear until a manual page refresh.
   // =========================
   const acceptInvite = async (inviteToken: string) => {
     if (!currentUserId) return;
     setAcceptingToken(inviteToken);
+
+    const payload = { token: inviteToken, user_id: currentUserId };
+
+    // 📤 FRONTEND DIAGNOSTICS LOG
+    console.log(
+      "%c📤 SENDING ACCEPT REQUEST", 
+      "background: #22c55e; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
+      payload
+    );
 
     try {
       const token = sessionStorage.getItem("token");
@@ -164,28 +165,30 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ token: inviteToken, user_id: currentUserId }),
+        body: JSON.stringify(payload),
       });
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.detail || `Server error ${res.status}`);
-      }
-
       const data = await res.json();
+
+      // 📥 SERVER RESPONSE DIAGNOSTICS LOG
+      console.log(
+        "%c📥 SERVER RESPONSE RECEIVED", 
+        "background: #3b82f6; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
+        { status_code: res.status, data: data }
+      );
+
+      if (!res.ok) {
+        throw new Error(data?.detail || `Server error ${res.status}`);
+      }
 
       if (data.status === "already_accepted") {
         alert("This invitation was already accepted.");
         return;
       }
 
-      // ✅ Refresh TeamView's own data (members + invites list)
       await fetchData();
 
-      // ✅ KEY FIX: Tell RecentView to re-fetch dashboards.
-      // RecentView is a sibling component — it has no way to know an invite
-      // was just accepted unless we signal it. A native CustomEvent is the
-      // cleanest approach: zero dependencies, works across any component tree.
+      sessionStorage.setItem("pendingDashboardRefresh", "1");
       window.dispatchEvent(new CustomEvent("invite-accepted"));
 
     } catch (err: any) {
@@ -202,7 +205,7 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
   const rejectInvite = async (inviteToken: string) => {
     try {
       const token = sessionStorage.getItem("token");
-      const res = await fetch("http://localhost:5000/api/invite/reject", {
+      const res = await fetch("http://localhost:8000/api/invite/reject", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Folder, Plus, Users, Trash2, Clock, ChevronLeft, ChevronRight, LayoutDashboard } from "lucide-react";
 
-type WorkspaceView = "create" | "recent" | "team" | "personal" | "trash";
+// 🆕 Step 1: Add "account" directly to the view state Union definition type
+type WorkspaceView = "create" | "recent" | "team" | "personal" | "trash" | "account";
 
 interface Props {
   activeView: WorkspaceView;
@@ -11,6 +12,7 @@ interface Props {
 export default function WorkspaceSideBar({ activeView, setActiveView }: Props) {
   const [collapsed, setCollapsed] = useState(false);
 
+  // We leave this exactly as you had it so no new item appears in the UI menu list!
   const menuSections = [
     {
       title: "Create",

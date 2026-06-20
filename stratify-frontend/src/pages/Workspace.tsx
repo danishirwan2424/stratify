@@ -9,10 +9,13 @@ import TeamView from "../components/workspace/views/TeamView";
 import PersonalView from "../components/workspace/views/PersonalView";
 import CreateView from "../components/workspace/views/CreateView";
 import SettingsView from "../components/workspace/views/SettingsView";
+// 🆕 Import the UserProfile component directly into the workspace sub-views
+import UserProfile from "./UserProfile"; 
 
 export default function DataWorkspace() {
+  // 🆕 Added "account" into the activeView type definitions
   const [activeView, setActiveView] = useState<
-    "create" | "recent" | "team" | "personal" | "trash"| "settings"
+    "create" | "recent" | "team" | "personal" | "trash" | "settings" | "account"
   >("recent");
 
   const [projectName, setProjectName] = useState("");
@@ -21,90 +24,81 @@ export default function DataWorkspace() {
   const [showSettings, setShowSettings] = useState(false);
 
   // 🔥 upload handler
-const handleUpload = async (payload: {
-  file: File;
-  projectName: string;
-  projectType: string;
-}) => {
-  try {
-    const storedUser = sessionStorage.getItem("user");
-    const user = storedUser ? JSON.parse(storedUser) : null;
+  const handleUpload = async (payload: {
+    file: File;
+    projectName: string;
+    projectType: string;
+  }) => {
+    try {
+      const storedUser = sessionStorage.getItem("user");
+      const user = storedUser ? JSON.parse(storedUser) : null;
 
-    console.log("UPLOAD USER:", user);
+      console.log("UPLOAD USER:", user);
 
-    if (!user?.user_id) {
-      alert("User not logged in");
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append("file", payload.file);
-    formData.append("project_name", payload.projectName);
-    formData.append("project_type", payload.projectType);
-    formData.append("user_id", String(user.user_id));
-
-    if (workspaceId) {
-      // Ensure this is not null/undefined when uploading from a workspace tab view!
-      formData.append("workspace_id", workspaceId.toString()); 
-    }
-
-    // Select endpoint based on project type
-    let endpoint = "";
-
-    switch (payload.projectType) {
-      case "strategic":
-        endpoint = "http://127.0.0.1:8000/upload-strategic";
-        break;
-
-      case "operational":
-        endpoint = "http://127.0.0.1:8000/upload-operational";
-        break;
-
-      case "analytical":
-        endpoint = "http://127.0.0.1:8000/upload-analytical";
-        break;
-
-      default:
-        alert("Please select a project type");
+      if (!user?.user_id) {
+        alert("User not logged in");
         return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", payload.file);
+      formData.append("project_name", payload.projectName);
+      formData.append("project_type", payload.projectType);
+      formData.append("user_id", String(user.user_id));
+
+      if (workspaceId) {
+        formData.append("workspace_id", workspaceId.toString()); 
+      }
+
+      let endpoint = "";
+      switch (payload.projectType) {
+        case "strategic":
+          endpoint = "http://127.0.0.1:8000/upload-strategic";
+          break;
+        case "operational":
+          endpoint = "http://127.0.0.1:8000/upload-operational";
+          break;
+        case "analytical":
+          endpoint = "http://127.0.0.1:8000/upload-analytical";
+          break;
+        default:
+          alert("Please select a project type");
+          return;
+      }
+
+      console.log("Sending to:", endpoint);
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${sessionStorage.getItem("token")}`
+        },
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(`Upload failed: ${res.status} ${res.statusText} - ${errorText}`);
+      }
+
+      const data = await res.json();
+      console.log("✅ Dashboard created:", data);
+      window.open(`/dashboard/${data.dashboard_id}`, "_blank");
+
+    } catch (error: any) {
+      console.error("❌ Upload error:", error);
+      alert(`Upload failed!\n${error.message}`);
     }
-
-    console.log("Sending to:", endpoint);
-
-const res = await fetch(endpoint, {
-  method: "POST",
-  headers: {
-    // ✅ Attaches your tab-isolated token to your upload API request
-    "Authorization": `Bearer ${sessionStorage.getItem("token")}`
-  },
-  body: formData,
-});
-
-    if (!res.ok) {
-      const errorText = await res.text();
-      throw new Error(
-        `Upload failed: ${res.status} ${res.statusText} - ${errorText}`
-      );
-    }
-
-    const data = await res.json();
-
-    console.log("✅ Dashboard created:", data);
-
-    window.open(`/dashboard/${data.dashboard_id}`, "_blank");
-
-  } catch (error: any) {
-    console.error("❌ Upload error:", error);
-    alert(`Upload failed!\n${error.message}`);
-  }
-};
-
+  };
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
 
-      {/* TOP BAR */}
-      <TopBar onOpenSettings={() => setShowSettings(true)} />
+      {/* 🆕 Modified: Added an onNavigate callback to open the account view panel when requested */}
+      <TopBar 
+        onOpenSettings={() => setShowSettings(true)} 
+        onNavigateAccount={() => setActiveView("account")}
+      />
 
       {/* MAIN */}
       <div className="flex flex-1 overflow-hidden">
@@ -125,6 +119,9 @@ const res = await fetch(endpoint, {
           {activeView === "team" && (<TeamView workspaceId={workspaceId} />)}
           {activeView === "personal" && <PersonalView />}
           {showSettings && (<SettingsView onClose={() => setShowSettings(false)} />)}
+          
+          {/* 🆕 Conditionally render UserProfile inside the layout view context */}
+          {activeView === "account" && <UserProfile />}
  
           {activeView === "create" && (
             <CreateView
