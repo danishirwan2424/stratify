@@ -51,7 +51,7 @@ const fetchData = useCallback(async () => {
       const token = sessionStorage.getItem("token");
       const headers = { Authorization: `Bearer ${token}` };
       const numericWorkspaceId = Number(workspaceId);
-
+ 
       // 🟢 FIXED: Target the updated /api/invites/sent/{workspace_id} path
       const [sentRes, incomingRes] = await Promise.all([
         fetch(`http://localhost:5000/api/invites/sent/${numericWorkspaceId}`, { headers }),
