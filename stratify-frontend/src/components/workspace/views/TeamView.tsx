@@ -1,13 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
 
-type Member = {
-  id: number;
-  user_id: number;
-  username: string;
-  email: string;
-  role: string;
-};
-
 type Invite = {
   invite_id: number;
   email: string;
@@ -22,24 +14,23 @@ function getCurrentUser(): { user_id: number } | null {
   try {
     const raw = sessionStorage.getItem("user");
     if (!raw) return null;
+    
     const parsed = JSON.parse(raw);
-    if (!parsed?.user_id || typeof parsed.user_id !== "number") return null;
-    return parsed;
+    const actualId = parsed?.user_id || parsed?.id;
+    
+    if (!actualId || typeof actualId !== "number") return null;
+    
+    return { user_id: actualId };
   } catch {
     return null;
   }
 }
 
 export default function TeamView({ workspaceId }: { workspaceId: number | null }) {
-  const [members, setMembers] = useState<Member[]>([]);
   const [incomingInvites, setIncomingInvites] = useState<Invite[]>([]);
   const [sentInvites, setSentInvites] = useState<Invite[]>([]);
-  const [loadingMembers, setLoadingMembers] = useState(true);
   const [loadingInvites, setLoadingInvites] = useState(true);
   const [acceptingToken, setAcceptingToken] = useState<string | null>(null);
-
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState("member");
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -50,35 +41,33 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
   // =========================
   // FETCH DATA
   // =========================
-  const fetchData = useCallback(async () => {
+const fetchData = useCallback(async () => {
+    // Blocks requests if parameters aren't parsed integers yet
     if (!workspaceId || !currentUserId) return;
 
     try {
-      setLoadingMembers(true);
       setLoadingInvites(true);
 
       const token = sessionStorage.getItem("token");
       const headers = { Authorization: `Bearer ${token}` };
+      const numericWorkspaceId = Number(workspaceId);
 
-      const [membersRes, incomingRes, sentRes] = await Promise.all([
-        fetch(`http://localhost:8000/api/workspaces/${workspaceId}/members`, { headers }),
-        fetch(`http://localhost:8000/api/invites/incoming/${currentUserId}`, { headers }),
-        fetch(`http://localhost:8000/api/invites/sent/${workspaceId}/${currentUserId}`, { headers }),
+      // 🟢 FIXED: Target the updated /api/invites/sent/{workspace_id} path
+      const [sentRes, incomingRes] = await Promise.all([
+        fetch(`http://localhost:5000/api/invites/sent/${numericWorkspaceId}`, { headers }),
+        fetch(`http://localhost:5000/api/invites/incoming/${currentUserId}`, { headers }),
       ]);
 
-      const [membersData, incomingData, sentData] = await Promise.all([
-        membersRes.json(),
-        incomingRes.json(),
+      const [sentData, incomingData] = await Promise.all([
         sentRes.json(),
+        incomingRes.json(),
       ]);
 
-      setMembers(Array.isArray(membersData) ? membersData : []);
       setIncomingInvites(Array.isArray(incomingData) ? incomingData : []);
       setSentInvites(Array.isArray(sentData) ? sentData : []);
     } catch (err) {
       console.error("❌ Fetch error:", err);
     } finally {
-      setLoadingMembers(false);
       setLoadingInvites(false);
     }
   }, [workspaceId, currentUserId]);
@@ -86,60 +75,6 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
   useEffect(() => {
     fetchData();
   }, [fetchData]);
-
-  // =========================
-  // SEND INVITE
-  // =========================
-  const sendInvite = async () => {
-    if (!inviteEmail || !currentUserId) return;
-
-    try {
-      const token = sessionStorage.getItem("token");
-      const res = await fetch("http://localhost:8000/api/invite", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          email: inviteEmail,
-          role: inviteRole,
-          user_id: currentUserId,
-        }),
-      });
-
-      if (!res.ok) throw new Error("Invite failed");
-      setInviteEmail("");
-      fetchData();
-    } catch (err) {
-      console.error("❌ Invite error:", err);
-      alert("Failed to send invite");
-    }
-  };
-
-  // =========================
-  // REMOVE MEMBER
-  // =========================
-  const removeMember = async (uid: number) => {
-    if (!confirm("Remove this member?") || !workspaceId) return;
-
-    try {
-      const token = sessionStorage.getItem("token");
-      const res = await fetch(
-        `http://localhost:8000/api/workspaces/${workspaceId}/members/${uid}`,
-        {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-
-      if (!res.ok) throw new Error();
-      setMembers((prev) => prev.filter((m) => m.user_id !== uid));
-    } catch {
-      alert("Failed to remove member");
-    }
-  };
 
   // =========================
   // ACCEPT INVITE
@@ -150,7 +85,6 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
 
     const payload = { token: inviteToken, user_id: currentUserId };
 
-    // 📤 FRONTEND DIAGNOSTICS LOG
     console.log(
       "%c📤 SENDING ACCEPT REQUEST", 
       "background: #22c55e; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
@@ -170,7 +104,6 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
 
       const data = await res.json();
 
-      // 📥 SERVER RESPONSE DIAGNOSTICS LOG
       console.log(
         "%c📥 SERVER RESPONSE RECEIVED", 
         "background: #3b82f6; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
@@ -228,37 +161,12 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
 
   return (
     <div className="space-y-6">
-      <h3 className="text-lg font-semibold">Team Collaboration</h3>
+      <h3 className="text-lg font-semibold">Team Invitations</h3>
 
-      {/* INVITE FORM */}
-      <div className="bg-white p-4 rounded-xl border flex gap-2">
-        <input
-          type="email"
-          placeholder="Enter email..."
-          value={inviteEmail}
-          onChange={(e) => setInviteEmail(e.target.value)}
-          className="flex-1 px-3 py-2 border rounded text-sm"
-        />
-        <select
-          value={inviteRole}
-          onChange={(e) => setInviteRole(e.target.value)}
-          className="px-2 border rounded text-sm"
-        >
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </select>
-        <button
-          onClick={sendInvite}
-          className="bg-black text-white px-4 py-2 rounded text-sm hover:bg-gray-800 transition"
-        >
-          Invite
-        </button>
-      </div>
-
-      {/* INVITES SECTION */}
+      {/* INVITES PANEL SECTION */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-        {/* INCOMING */}
+        {/* INCOMING PANEL */}
         <div className="border rounded-xl p-4 bg-white">
           <h4 className="text-sm font-semibold mb-3">Incoming Invites</h4>
 
@@ -301,7 +209,7 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
           )}
         </div>
 
-        {/* SENT */}
+        {/* SENT PANEL */}
         <div className="border rounded-xl p-4 bg-white">
           <h4 className="text-sm font-semibold mb-3">Sent Invites</h4>
 
@@ -326,41 +234,7 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
             ))
           )}
         </div>
-      </div>
-
-      {/* MEMBERS LIST */}
-      <div className="border rounded-xl bg-white p-5">
-        <h4 className="text-sm font-semibold mb-3">Workspace Members</h4>
-        {loadingMembers ? (
-          <p className="text-sm text-gray-400">Loading members...</p>
-        ) : members.length === 0 ? (
-          <p className="text-sm text-gray-500">No members</p>
-        ) : (
-          members.map((member) => (
-            <div
-              key={member.id}
-              className="flex justify-between items-center border p-3 rounded mb-2 hover:bg-gray-50 transition"
-            >
-              <div>
-                <p className="text-sm font-medium text-gray-800">{member.username}</p>
-                <p className="text-xs text-gray-400">{member.email}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded border capitalize">
-                  {member.role}
-                </span>
-                {member.role !== "owner" && (
-                  <button
-                    onClick={() => removeMember(member.user_id)}
-                    className="text-xs text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 px-2 py-1 rounded transition"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
-        )}
+        
       </div>
     </div>
   );

@@ -12,6 +12,8 @@ import SettingsView from "../components/workspace/views/SettingsView";
 // 🆕 Import the UserProfile component directly into the workspace sub-views
 import UserProfile from "./UserProfile"; 
 
+type ProjectType = "" | "strategic" | "operational" | "analytical";
+
 export default function DataWorkspace() {
   // 🆕 Added "account" into the activeView type definitions
   const [activeView, setActiveView] = useState<
@@ -19,9 +21,13 @@ export default function DataWorkspace() {
   >("recent");
 
   const [projectName, setProjectName] = useState("");
-  const [projectType, setProjectType] = useState("");
+  const [projectType, setProjectTypeState] = useState<ProjectType>("strategic");
   const [workspaceId, setWorkspaceId] = useState<number | null>(1);
   const [showSettings, setShowSettings] = useState(false);
+
+  const handleSetProjectType = (value: ProjectType) => {
+    setProjectTypeState(value);
+  };
 
   // 🔥 upload handler
   const handleUpload = async (payload: {
@@ -116,7 +122,7 @@ export default function DataWorkspace() {
 
           {activeView === "trash" && <TrashView />}
           {activeView === "recent" && <RecentView />}
-          {activeView === "team" && (<TeamView workspaceId={workspaceId} />)}
+          {activeView === "team" && (<TeamView workspaceId={workspaceId ? Number(workspaceId) : null} />)}
           {activeView === "personal" && <PersonalView />}
           {showSettings && (<SettingsView onClose={() => setShowSettings(false)} />)}
           
@@ -129,7 +135,7 @@ export default function DataWorkspace() {
               projectName={projectName}
               setProjectName={setProjectName}
               projectType={projectType}
-              setProjectType={setProjectType}
+              setProjectType={(v: ProjectType) => setProjectTypeState(v)}
             />
           )}
 

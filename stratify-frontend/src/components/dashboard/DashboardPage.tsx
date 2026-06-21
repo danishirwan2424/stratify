@@ -14,7 +14,7 @@ import {
   ChevronLeft,
   Loader2,
   Pencil,
-  Printer, // Added Lucide Icon
+  Printer, 
   Save,
   Table2,
   UserPlus,
@@ -143,9 +143,6 @@ function EditableTitle({
     if (!editing) setDraft(value);
   }, [value, editing]);
 
-
-  
-
   if (editing) {
     return (
       <input
@@ -215,6 +212,13 @@ function SaveButton({
           workspace_id: dashboard.workspace_id || null,
         },
       };
+
+      // 🔍 DEBUG LOG: Intercept dashboard changes before writing database updates
+      console.log(
+        "%c💾 PERSISTING DASHBOARD METRIC CHANGES",
+        "background: #4f46e5; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;",
+        payload
+      );
 
       const res = await fetch(`http://127.0.0.1:8000/dashboards/${id}`, {
         method: "PUT",
@@ -327,31 +331,57 @@ function InviteModal({
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
-  // use provided workspaceId prop (may be undefined/null)
 
-  const sendInvite = async () => {
-    // 💡 Grab the active user ID from your authentication state or localStorage
-    const currentUserId = localStorage.getItem("user_id") || 1; // Fallback to 1 for dev if needed
+const sendInvite = async () => {
+  const currentUserId = localStorage.getItem("user_id") || 1;
 
-    try {
-      const res = await fetch("http://localhost:5000/api/invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          workspace_id: workspaceId, 
-          email, 
-          role,
-          workspace_name: workspaceName,
-          user_id: Number(currentUserId) // Ensure this field matches what your backend reads
-        }),
-      });
-      if (!res.ok) throw new Error();
-      alert("Invite sent successfully!");
-      onClose();
-    } catch {
-      alert("Failed to send invite");
-    }
+  // 1. Build the payload object
+  const payload = { 
+    workspace_id: workspaceId, 
+    email, 
+    role,
+    workspace_name: workspaceName,
+    user_id: Number(currentUserId)
   };
+
+  // 🟢 RE-VERIFIED DIAGNOSTIC LOG: Tracking runtime evaluation context of fields
+  console.log(
+    "%c📤 SENDING INVITE PAYLOAD", 
+    "background: #ea580c; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
+    payload
+  );
+
+  try {
+    const res = await fetch("http://localhost:5000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      throw new Error(errorData.message || `Failed to send invite to ${email}`);
+    }
+
+    // 🎉 Success SweetAlert with dynamic email
+    Swal.fire({
+      title: "Success!",
+      text: `Invite sent successfully to ${email}!`,
+      icon: "success",
+      confirmButtonColor: "#3085d6",
+    });
+
+    onClose();
+  } catch (error) {
+    // ❌ Error SweetAlert with dynamic email
+    Swal.fire({
+      title: "Invitation Failed",
+      text: error.message || `Could not send an invite to ${email}.`,
+      icon: "error",
+      confirmButtonColor: "#d33",
+    });
+  }
+};
 
   return (
     <div
@@ -429,7 +459,7 @@ function InviteModal({
 // ─── DashboardPage ────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id, workspaceId } = useParams<{ id: string; workspaceId: string }>();
   const navigate = useNavigate();
 
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -445,6 +475,10 @@ export default function DashboardPage() {
   const loadDashboard = useCallback(() => {
     if (!id) return;
     setFetchState("loading");
+    
+    // 🔍 DEBUG LOG: Intercept context routes 
+    console.log(`📡 FETCHING DASHBOARD -> ID: ${id} | URL Workspace Param: ${workspaceId}`);
+
     fetch(`http://127.0.0.1:8000/dashboards/${id}`)
       .then((res) => {
         if (!res.ok) throw new Error("Fetch failed");
@@ -452,17 +486,25 @@ export default function DashboardPage() {
       })
       .then((data) => {
         const resolvedData = data.data ?? data.dashboard?.data ?? [];
+        
+        const mappedConfig: Dashboard = {
+          charts: data.dashboard?.selected_charts ?? data.dashboard?.charts ?? data.layout_config?.charts ?? [],
+          data: resolvedData,
+          dashboard_type: data.dashboard?.dashboard_type ?? data.dashboard_type,
+          dataset_id: data.dataset_id,
+          dashboard_id: id,
+          workspace_id: data.dashboard?.workspace_id || data.workspace_id,
+          invited_email: data.dashboard?.invited_email || data.invited_email 
+        };
 
-      setDashboard({
-        charts: data.dashboard?.selected_charts ?? data.dashboard?.charts ?? data.layout_config?.     charts ?? [],
-        data: resolvedData,
-        dashboard_type: data.dashboard?.dashboard_type ?? data.dashboard_type,
-        dataset_id: data.dataset_id,
-        dashboard_id: id,
-        // 💡 Ensure workspace metrics are stored here if returned by your dashboard query
-        workspace_id: data.dashboard?.workspace_id || data.workspace_id,
-        invited_email: data.dashboard?.invited_email || data.invited_email 
-      });
+        // 🔍 DEBUG LOG: View data parameters loaded by engine
+        console.log(
+          "%c📥 INCOMING BACKEND STATE RECOVERY", 
+          "background: #10b981; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
+          { serverResponse: data, engineCalculatedMapping: mappedConfig }
+        );
+
+        setDashboard(mappedConfig);
         setShowTable(false);
         setDashboardTitle(data.title ?? "Untitled Dashboard");
         setFetchState("idle");
@@ -472,7 +514,7 @@ export default function DashboardPage() {
         console.error("Dashboard Fetch Error:", err);
         setFetchState("error");
       });
-  }, [id]);
+  }, [id, workspaceId]);
 
   useEffect(() => {
     loadDashboard();
@@ -491,6 +533,9 @@ export default function DashboardPage() {
   // ─── Actions ────────────────────────────────────────────────────────────────
 
   const handleAction = useCallback((action: Action) => {
+    // 🔍 DEBUG LOG: Log UI events coming from Tools or AI components
+    console.log(`⚡ INTERACTIVE COMPONENT UI EVENT: [${action.action}]`, action);
+
     setDashboard((prev) => {
       if (!prev) return prev;
 
@@ -583,6 +628,7 @@ export default function DashboardPage() {
 
   const handleRemoveChart = useCallback(
     (idOrIndex: string | number) => {
+      console.log(`🗑️ REMOVING CHART WITH ID/INDEX: ${idOrIndex}`);
       setDashboard((prev) => {
         if (!prev) return prev;
         const charts =
@@ -806,7 +852,7 @@ export default function DashboardPage() {
       {/* Invite modal */}
       {showInvite && <InviteModal 
           workspaceName={dashboardTitle} 
-          workspaceId={dashboard.workspace_id}
+          workspaceId={workspaceId ? Number(workspaceId) : (dashboard?.workspace_id ? Number(dashboard.workspace_id) : null)}
           onClose={() => setShowInvite(false)} 
         />}
     </div>

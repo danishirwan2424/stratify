@@ -23,7 +23,6 @@ export default function WorkspaceSideBar({ activeView, setActiveView }: Props) {
       items: [
         { id: "recent", label: "Recent", icon: Clock },
         { id: "team", label: "Team Collaboration", icon: Users },
-        { id: "personal", label: "Personal Project", icon: Folder },
         { id: "trash", label: "Trash", icon: Trash2 },
       ],
     },

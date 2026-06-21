@@ -1408,8 +1408,8 @@ async def get_incoming_invites(user_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/invites/sent/{workspace_id}/{user_id}")
-async def get_sent_invites(workspace_id: int, user_id: int):
+@app.get("/api/invites/sent/{workspace_id}")
+async def get_sent_invites(workspace_id: int):
     if not db_pool:
         raise HTTPException(status_code=500, detail="Database connection pool missing.")
     try:
@@ -1419,11 +1419,11 @@ async def get_sent_invites(workspace_id: int, user_id: int):
                 SELECT invite_id, email, role, status, token
                 FROM workspace_invites
                 WHERE workspace_id = $1
-                  AND created_by  = $2
                 ORDER BY created_at DESC
                 """,
-                workspace_id, user_id,
+                workspace_id,
             )
+            
         return [
             {
                 "invite_id": row["invite_id"],
