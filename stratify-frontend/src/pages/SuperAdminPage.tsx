@@ -32,9 +32,11 @@ export default function SuperAdminPage() {
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [stats, setStats] = useState<any>(null);
 
-  const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const currentUser = JSON.parse(
+  sessionStorage.getItem("user") || "{}"
+);
 
-  if (currentUser.role !== "superadmin") {
+  if (currentUser.role !== "superadmin" && currentUser.role !== "admin") {
     return <p className="text-red-500 p-6">Access Denied</p>;
   }
 

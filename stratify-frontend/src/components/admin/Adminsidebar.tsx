@@ -5,7 +5,11 @@ import {
   BarChart3,
 } from "lucide-react";
 
-type Tab = "users" | "workspaces" | "dashboards" | "analytics";
+type Tab =
+  | "users"
+  | "workspaces"
+  | "dashboards"
+  | "analytics";
 
 type Props = {
   activeTab: Tab;
@@ -43,12 +47,25 @@ export default function AdminSidebar({
   activeTab,
   setActiveTab,
 }: Props) {
+
+const currentUser = JSON.parse(
+  sessionStorage.getItem("user") || "{}"
+);
+
+const role = (
+  currentUser.role || ""
+).toLowerCase();
+
+const isSuperAdmin =
+  role === "superadmin";
+
   return (
     <aside className="w-60 bg-white border-r p-4 flex flex-col">
-
       {/* TITLE */}
       <h2 className="text-lg font-bold mb-6 text-gray-800">
-        Superadmin
+        {isSuperAdmin
+          ? "Superadmin Panel"
+          : "Admin Panel"}
       </h2>
 
       {/* MENU */}
@@ -68,12 +85,17 @@ export default function AdminSidebar({
           onClick={() => setActiveTab("workspaces")}
         />
 
-        <SidebarButton
-          icon={<LayoutDashboard size={16} />}
-          label="Dashboards"
-          active={activeTab === "dashboards"}
-          onClick={() => setActiveTab("dashboards")}
-        />
+        {/* SUPERADMIN ONLY */}
+        {isSuperAdmin && (
+          <SidebarButton
+            icon={<LayoutDashboard size={16} />}
+            label="Dashboards"
+            active={activeTab === "dashboards"}
+            onClick={() =>
+              setActiveTab("dashboards")
+            }
+          />
+        )}
 
         <SidebarButton
           icon={<BarChart3 size={16} />}

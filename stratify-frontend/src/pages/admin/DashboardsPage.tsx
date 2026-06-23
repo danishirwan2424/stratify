@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -189,6 +190,22 @@ function Toast({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function DashboardsPage() {
+  const navigate = useNavigate();
+
+  const user = JSON.parse(
+    sessionStorage.getItem("user") || "{}"
+  );
+
+  useEffect(() => {
+    if (user.role !== "superadmin") {
+      if (window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate("/userspage", { replace: true });
+      }
+    }
+  }, [navigate, user.role]);
+
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

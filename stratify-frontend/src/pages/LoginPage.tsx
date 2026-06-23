@@ -45,7 +45,7 @@ export default function LoginPage() {
       sessionStorage.setItem("token", data.token);
 
       const role = data.user.role;
-      if (role === "superadmin") {
+      if (role === "superadmin" || role === "admin") {
         navigate("/superadmin", { replace: true });
       } else {
         navigate("/workspace", { replace: true });
