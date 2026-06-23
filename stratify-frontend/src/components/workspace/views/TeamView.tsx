@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 
-type Invite = {
+type IncomingInvite = {
   invite_id: number;
   email: string;
   role: string;
@@ -8,27 +8,69 @@ type Invite = {
   token: string;
   inviter_username: string;
   inviter_email: string;
+  workspace_name: string;
+};
+
+type SentInvite = {
+  invite_id: number;
+  email: string;
+  role: string;
+  status: string;
+  token: string;
+  workspace_name: string;
 };
 
 function getCurrentUser(): { user_id: number } | null {
   try {
     const raw = sessionStorage.getItem("user");
     if (!raw) return null;
-    
     const parsed = JSON.parse(raw);
     const actualId = parsed?.user_id || parsed?.id;
-    
     if (!actualId || typeof actualId !== "number") return null;
-    
     return { user_id: actualId };
   } catch {
     return null;
   }
 }
 
+function getInitials(name: string) {
+  return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
+}
+
+const AVATAR_COLORS = [
+  { bg: "bg-blue-100", text: "text-blue-700" },
+  { bg: "bg-amber-100", text: "text-amber-700" },
+  { bg: "bg-purple-100", text: "text-purple-700" },
+  { bg: "bg-teal-100", text: "text-teal-700" },
+];
+
+function avatarColor(name: string) {
+  const i = name.charCodeAt(0) % AVATAR_COLORS.length;
+  return AVATAR_COLORS[i];
+}
+
+function StatusPill({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    pending:  "bg-amber-100 text-amber-700",
+    accepted: "bg-green-100 text-green-700",
+    rejected: "bg-red-100 text-red-700",
+  };
+  const label: Record<string, string> = {
+    pending:  "Pending",
+    accepted: "Accepted",
+    rejected: "Declined",
+  };
+  return (
+    <span className={`text-xs px-2.5 py-1 rounded-full font-medium capitalize ${map[status] ?? "bg-gray-100 text-gray-600"}`}>
+      {label[status] ?? status}
+    </span>
+  );
+}
+
 export default function TeamView({ workspaceId }: { workspaceId: number | null }) {
-  const [incomingInvites, setIncomingInvites] = useState<Invite[]>([]);
-  const [sentInvites, setSentInvites] = useState<Invite[]>([]);
+  const [activeTab, setActiveTab]         = useState<"incoming" | "sent">("incoming");
+  const [incomingInvites, setIncomingInvites] = useState<IncomingInvite[]>([]);
+  const [sentInvites, setSentInvites]     = useState<SentInvite[]>([]);
   const [loadingInvites, setLoadingInvites] = useState(true);
   const [acceptingToken, setAcceptingToken] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
@@ -38,24 +80,16 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
     if (user) setCurrentUserId(user.user_id);
   }, []);
 
-  // =========================
-  // FETCH DATA
-  // =========================
-const fetchData = useCallback(async () => {
-    // Blocks requests if parameters aren't parsed integers yet
+  const fetchData = useCallback(async () => {
     if (!workspaceId || !currentUserId) return;
-
     try {
       setLoadingInvites(true);
-
       const token = sessionStorage.getItem("token");
       const headers = { Authorization: `Bearer ${token}` };
-      const numericWorkspaceId = Number(workspaceId);
- 
-      // 🟢 FIXED: Target the updated /api/invites/sent/{workspace_id} path
+
       const [sentRes, incomingRes] = await Promise.all([
-        fetch(`http://localhost:5000/api/invites/sent/${numericWorkspaceId}`, { headers }),
-        fetch(`http://localhost:5000/api/invites/incoming/${currentUserId}`, { headers }),
+        fetch(`http://127.0.0.1:8000/api/invites/sent/${Number(workspaceId)}`, { headers }),
+        fetch(`http://127.0.0.1:8000/api/invites/incoming/${currentUserId}`, { headers }),
       ]);
 
       const [sentData, incomingData] = await Promise.all([
@@ -72,86 +106,43 @@ const fetchData = useCallback(async () => {
     }
   }, [workspaceId, currentUserId]);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
-  // =========================
-  // ACCEPT INVITE
-  // =========================
   const acceptInvite = async (inviteToken: string) => {
     if (!currentUserId) return;
     setAcceptingToken(inviteToken);
-
-    const payload = { token: inviteToken, user_id: currentUserId };
-
-    console.log(
-      "%c📤 SENDING ACCEPT REQUEST", 
-      "background: #22c55e; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
-      payload
-    );
-
     try {
       const token = sessionStorage.getItem("token");
-      const res = await fetch("http://localhost:8000/api/invite/accept", {
+      const res = await fetch("http://127.0.0.1:8000/api/invite/accept", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ token: inviteToken, user_id: currentUserId }),
       });
-
       const data = await res.json();
-
-      console.log(
-        "%c📥 SERVER RESPONSE RECEIVED", 
-        "background: #3b82f6; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: bold;", 
-        { status_code: res.status, data: data }
-      );
-
-      if (!res.ok) {
-        throw new Error(data?.detail || `Server error ${res.status}`);
-      }
-
-      if (data.status === "already_accepted") {
-        alert("This invitation was already accepted.");
-        return;
-      }
-
+      if (!res.ok) throw new Error(data?.detail || `Server error ${res.status}`);
+      if (data.status === "already_accepted") { alert("Already accepted."); return; }
       await fetchData();
-
       sessionStorage.setItem("pendingDashboardRefresh", "1");
       window.dispatchEvent(new CustomEvent("invite-accepted"));
-
     } catch (err: any) {
-      console.error("❌ Accept error:", err);
-      alert(`Failed to accept invite: ${err?.message || "Unknown error"}`);
+      alert(`Failed to accept: ${err?.message || "Unknown error"}`);
     } finally {
       setAcceptingToken(null);
     }
   };
 
-  // =========================
-  // REJECT INVITE
-  // =========================
   const rejectInvite = async (inviteToken: string) => {
     try {
       const token = sessionStorage.getItem("token");
-      const res = await fetch("http://localhost:8000/api/invite/reject", {
+      const res = await fetch("http://127.0.0.1:8000/api/invite/reject", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ token: inviteToken }),
       });
-
       if (!res.ok) throw new Error();
       fetchData();
-    } catch (err) {
-      console.error("❌ Reject error:", err);
-      alert("Failed to reject invite");
+    } catch {
+      alert("Failed to decline invite");
     }
   };
 
@@ -160,82 +151,122 @@ const fetchData = useCallback(async () => {
   }
 
   return (
-    <div className="space-y-6">
-      <h3 className="text-lg font-semibold">Team Invitations</h3>
+    <div className="space-y-4">
+      <h3 className="text-base font-semibold">Team Invitations</h3>
 
-      {/* INVITES PANEL SECTION */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {/* TABS */}
+      <div className="flex border border-gray-200 rounded-lg overflow-hidden w-fit text-sm">
+        <button
+          onClick={() => setActiveTab("incoming")}
+          className={`px-5 py-2 font-medium transition flex items-center gap-2 ${
+            activeTab === "incoming" ? "bg-gray-100 text-gray-900" : "text-gray-500 hover:bg-gray-50"
+          }`}
+        >
+          Incoming
+          {incomingInvites.length > 0 && (
+            <span className="bg-blue-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
+              {incomingInvites.length}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab("sent")}
+          className={`px-5 py-2 font-medium transition ${
+            activeTab === "sent" ? "bg-gray-100 text-gray-900" : "text-gray-500 hover:bg-gray-50"
+          }`}
+        >
+          Sent
+        </button>
+      </div>
 
-        {/* INCOMING PANEL */}
-        <div className="border rounded-xl p-4 bg-white">
-          <h4 className="text-sm font-semibold mb-3">Incoming Invites</h4>
-
+      {/* INCOMING */}
+      {activeTab === "incoming" && (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-400 uppercase tracking-wide font-medium">
+            Pending invitations for you
+          </p>
           {loadingInvites ? (
-            <p className="text-xs text-gray-400">Loading...</p>
+            <p className="text-xs text-gray-400 py-6 text-center">Loading...</p>
           ) : incomingInvites.length === 0 ? (
-            <p className="text-xs text-gray-400">No invites</p>
+            <div className="text-center py-10 text-gray-400 text-sm">
+              <p className="text-2xl mb-2">📭</p>
+              No pending invitations
+            </div>
           ) : (
-            incomingInvites.map((inv) => (
-              <div
-                key={inv.invite_id}
-                className="flex justify-between items-center border p-2 rounded mb-2 bg-gray-50"
-              >
-                <div>
-                  <p className="text-sm font-medium">{inv.inviter_username}</p>
-                  <p className="text-xs text-gray-500">{inv.inviter_email}</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    Invited you as <span className="font-semibold">{inv.role}</span>
-                  </p>
+            incomingInvites.map((inv) => {
+              const color = avatarColor(inv.inviter_username);
+              return (
+                <div key={inv.invite_id} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg bg-white">
+                  <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-medium flex-shrink-0 ${color.bg} ${color.text}`}>
+                    {getInitials(inv.inviter_username)}
+                  </div>
+                  <div className="flex-1 mx-3 min-w-0">
+                    <p className="text-sm font-medium text-gray-900 truncate">{inv.inviter_username}</p>
+                    <p className="text-xs text-gray-500 truncate">{inv.inviter_email}</p>
+                    <p className="text-xs text-gray-400 truncate">
+                      Workspace: <span className="font-medium text-gray-600">{inv.workspace_name}</span>
+                    </p>
+                    <span className="inline-block text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full mt-1 capitalize">
+                      {inv.role}
+                    </span>
+                  </div>
+                  <div className="flex gap-2 flex-shrink-0">
+                    <button
+                      onClick={() => acceptInvite(inv.token)}
+                      disabled={acceptingToken === inv.token}
+                      className="px-3 py-1.5 text-xs font-medium bg-green-50 text-green-700 border border-green-200 rounded-md hover:bg-green-100 disabled:opacity-50 transition"
+                    >
+                      {acceptingToken === inv.token ? "Joining..." : "Accept"}
+                    </button>
+                    <button
+                      onClick={() => rejectInvite(inv.token)}
+                      disabled={acceptingToken === inv.token}
+                      className="px-3 py-1.5 text-xs font-medium text-gray-500 border border-gray-200 rounded-md hover:bg-gray-50 disabled:opacity-50 transition"
+                    >
+                      Decline
+                    </button>
+                  </div>
                 </div>
-
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => acceptInvite(inv.token)}
-                    disabled={acceptingToken === inv.token}
-                    className="bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-2 py-1 text-xs rounded transition"
-                  >
-                    {acceptingToken === inv.token ? "Joining..." : "Accept"}
-                  </button>
-                  <button
-                    onClick={() => rejectInvite(inv.token)}
-                    disabled={acceptingToken === inv.token}
-                    className="bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white px-2 py-1 text-xs rounded transition"
-                  >
-                    Reject
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
+      )}
 
-        {/* SENT PANEL */}
-        <div className="border rounded-xl p-4 bg-white">
-          <h4 className="text-sm font-semibold mb-3">Sent Invites</h4>
-
+      {/* SENT */}
+      {activeTab === "sent" && (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-400 uppercase tracking-wide font-medium">
+            Invitations you sent
+          </p>
           {loadingInvites ? (
-            <p className="text-xs text-gray-400">Loading...</p>
+            <p className="text-xs text-gray-400 py-6 text-center">Loading...</p>
           ) : sentInvites.length === 0 ? (
-            <p className="text-xs text-gray-400">No sent invites</p>
+            <div className="text-center py-10 text-gray-400 text-sm">
+              <p className="text-2xl mb-2">📤</p>
+              No sent invitations
+            </div>
           ) : (
             sentInvites.map((inv) => (
-              <div
-                key={inv.invite_id}
-                className="flex justify-between items-center border p-2 rounded mb-2 bg-gray-50"
-              >
-                <div>
-                  <p className="text-sm font-medium text-gray-800">{inv.email}</p>
-                  <p className="text-xs text-gray-400 capitalize">{inv.role}</p>
+              <div key={inv.invite_id} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg bg-white">
+                <div className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-gray-400 text-sm">
+                  ✉️
                 </div>
-                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded border border-gray-200 capitalize">
-                  {inv.status}
-                </span>
+                <div className="flex-1 mx-3 min-w-0">
+                  <p className="text-sm font-medium text-gray-900 truncate">{inv.email}</p>
+                  <p className="text-xs text-gray-400 truncate">
+                    Workspace: <span className="font-medium text-gray-600">{inv.workspace_name}</span>
+                  </p>
+                  <span className="inline-block text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full mt-1 capitalize">
+                    {inv.role}
+                  </span>
+                </div>
+                <StatusPill status={inv.status} />
               </div>
             ))
           )}
         </div>
-        
-      </div>
+      )}
     </div>
   );
 }

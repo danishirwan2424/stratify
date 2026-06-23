@@ -10,6 +10,10 @@ import time
 import logging
 from pydantic import BaseModel, EmailStr
 from contextlib import asynccontextmanager
+try:
+    from sqlalchemy.orm import Session  # type: ignore[import]
+except ImportError:
+    Session = Any
 
 from fastapi import FastAPI, Request, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -308,6 +312,7 @@ async def process_upload(
 
     file_path = None
     try:
+        # 1. Handle file saving and loading
         file_path = await ExcelService.save_file(file)
         df        = await anyio.to_thread.run_sync(ExcelService.read_excel, file_path)
 
@@ -353,7 +358,6 @@ async def process_upload(
             for c in charts_list:
                 if "x" not in c or "y" not in c:
                     continue
-
                 c["y"] = normalize_y(c["y"])
 
                 if c.get("type") in ["pie_chart", "donut_chart"]:
@@ -365,10 +369,7 @@ async def process_upload(
 
                     if cat_col in data_frame.columns and num_col in data_frame.columns:
                         temp_df          = data_frame.copy()
-                        temp_df[cat_col] = (
-                            temp_df[cat_col].fillna("Uncategorized")
-                            .astype(str).str.strip().str.title()
-                        )
+                        temp_df[cat_col] = temp_df[cat_col].fillna("Uncategorized").astype(str).str.strip().str.title()
                         temp_df          = temp_df[temp_df[cat_col] != ""]
                         temp_df[num_col] = pd.to_numeric(temp_df[num_col], errors="coerce").fillna(0)
 
@@ -385,7 +386,6 @@ async def process_upload(
                             final_df = grouped_df.copy()
 
                         c["data"] = sanitize_records(final_df.to_dict(orient="records"))
-
             return charts_list
 
         dashboard["charts"] = await anyio.to_thread.run_sync(process_chart_metrics, existing_charts, df)
@@ -398,8 +398,23 @@ async def process_upload(
 
         file_size = await anyio.to_thread.run_sync(os.path.getsize, file_path)
 
+        # 🪐 DATABASE WRITING AREA
         async with db_pool.acquire() as connection:
-            async with connection.transaction():
+            async with connection.transaction(): # 👈 Anything inside this block rolls back if an error occurs!
+                
+                # 🛠️ DYNAMIC WORKSPACE PROVISIONING:
+                # If no workspace_id was sent from the frontend, build a brand new one dynamically
+                if not workspace_id:
+                    workspace_id = await connection.fetchval(
+                        """
+                        INSERT INTO workspaces (name, owner_user_id)
+                        VALUES ($1, $2) RETURNING workspace_id
+                        """,
+                        project_name, user_id
+                    )
+                    print(f"📦 Dynamically allocated new workspace ID: {workspace_id}")
+
+                # Insert Dataset record
                 dataset_id = await connection.fetchval(
                     """
                     INSERT INTO datasets (user_id, dataset_name, file_path, file_type,
@@ -409,6 +424,8 @@ async def process_upload(
                     user_id, project_name, file_path, file_type,
                     file_size, len(df), "processed", workspace_id, datetime.now()
                 )
+
+                # Insert Dataset columns
                 column_data = [
                     (dataset_id, col, str(df[col].dtype), idx)
                     for idx, col in enumerate(df.columns)
@@ -423,6 +440,7 @@ async def process_upload(
 
                 dashboard["data"] = sanitize_records(df.to_dict(orient="records"))
 
+                # Insert Dashboard record
                 dashboard_id = await connection.fetchval(
                     """
                     INSERT INTO dashboards (user_id, dataset_id, title, dashboard_type, layout_config, workspace_id, created_at)
@@ -432,14 +450,10 @@ async def process_upload(
                     json.dumps(dashboard, default=str), workspace_id, datetime.now()
                 )
 
-                # ✅ KEY FIX: If this dashboard belongs to a workspace, immediately
-                # grant access to all existing workspace members via user_dashboard_access.
-                # This is the table your schema already has for exactly this purpose —
-                # the previous code never populated it, so shared dashboards were invisible.
-                if workspace_id:
-                    await grant_dashboard_to_workspace_members(
-                        connection, workspace_id, dashboard_id, user_id
-                    )
+                # Backfill team dashboard access mapping
+                await grant_dashboard_to_workspace_members(
+                    connection, workspace_id, dashboard_id, user_id
+                )
 
         return {"dashboard_id": dashboard_id, "dashboard": dashboard}
 
@@ -589,25 +603,65 @@ async def get_workspaces(user_id: int = Query(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/upload-strategic")
-async def upload_strategic(
-    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
-):
-    return await process_upload(file, project_name, "strategic", user_id, workspace_id)
+from fastapi import HTTPException, status
 
 
-@app.post("/upload-operational")
-async def upload_operational(
-    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
-):
-    return await process_upload(file, project_name, "operational", user_id, workspace_id)
+async def process_upload(file, project_name, project_type, user_id, workspace_id, db: Session):
+    # 1. Start an explicit database transaction context block
+    try:
+        # 2. Create the workspace row FIRST if it wasn't provided or needed uniquely
+        # (Assuming your app makes a brand new workspace per dashboard upload based on project_name)
+        new_workspace = Workspaces(
+            name=project_name,
+            owner_user_id=user_id
+        )
+        db.add(new_workspace)
+        
+        # Flush pushes the workspace to the DB to generate a real 'workspace_id' 
+        # but DOES NOT save it permanently yet.
+        db.flush() 
+        
+        # 3. Handle file parsing and dataset record creation
+        # If your Excel parser throws an error here, the transaction drops straight to 'except'
+        dataset_content = await file.read()
+        # ... Your custom logic parsing excel data ...
+        
+        new_dataset = Datasets(
+            user_id=user_id,
+            dataset_name=project_name,
+            workspace_id=new_workspace.workspace_id, # Link it to the flushed ID
+            status="uploaded"
+        )
+        db.add(new_dataset)
+        db.flush()
 
+        # 4. Create the Dashboard record last
+        new_dashboard = Dashboards(
+            user_id=user_id,
+            dataset_id=new_dataset.dataset_id,
+            workspace_id=new_workspace.workspace_id,
+            title=project_name,
+            dashboard_type=project_type
+        )
+        db.add(new_dashboard)
+        
+        # 5. COMMIT everything at once only if all lines above ran flawlessly!
+        db.commit()
+        
+        return {
+            "status": "success",
+            "dashboard_id": new_dashboard.dashboard_id,
+            "workspace_id": new_workspace.workspace_id
+        }
 
-@app.post("/upload-analytical")
-async def upload_analytical(
-    file: UploadFile = File(...), project_name: str = Form(...), user_id: int = Form(...), workspace_id: Optional[int] = Form(None)
-):
-    return await process_upload(file, project_name, "analytical", user_id, workspace_id)
+    except Exception as e:
+        # ❌ If anything fails above, completely wipe out the pending Workspace/Dataset rows
+        db.rollback() 
+        print(f"Database error during file upload: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Data processing failed: {str(e)}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1378,9 +1432,11 @@ async def get_incoming_invites(user_id: int):
                     wi.status,
                     wi.token,
                     u.username  AS inviter_username,
-                    u.email     AS inviter_email
+                    u.email     AS inviter_email,
+                    w.name      AS workspace_name
                 FROM workspace_invites wi
                 JOIN users u ON wi.created_by = u.user_id
+                JOIN workspaces w ON wi.workspace_id = w.workspace_id
                 WHERE wi.email = $1
                   AND wi.status = 'pending'
                   AND wi.expires_at > NOW()
@@ -1398,6 +1454,7 @@ async def get_incoming_invites(user_id: int):
                 "token":            row["token"],
                 "inviter_username": row["inviter_username"],
                 "inviter_email":    row["inviter_email"],
+                "workspace_name":   row["workspace_name"],
             }
             for row in rows
         ]
@@ -1416,8 +1473,44 @@ async def get_sent_invites(workspace_id: int):
         async with db_pool.acquire() as connection:
             rows = await connection.fetch(
                 """
-                SELECT invite_id, email, role, status, token
+                SELECT wi.invite_id, wi.email, wi.role, wi.status, wi.token,
+                       w.name AS workspace_name
+                FROM workspace_invites wi
+                JOIN workspaces w ON wi.workspace_id = w.workspace_id
+                WHERE wi.workspace_id = $1
+                ORDER BY wi.created_at DESC
+                """,
+                workspace_id,
+            )
+
+        return [
+            {
+                "invite_id":      row["invite_id"],
+                "email":          row["email"],
+                "role":           row["role"],
+                "status":         row["status"],
+                "token":          row["token"],
+                "workspace_name": row["workspace_name"],
+            }
+            for row in rows
+        ]
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/invites/sent/{workspace_id}")
+async def get_sent_invites(workspace_id: int):
+    if not db_pool:
+        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+    try:
+        async with db_pool.acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT invite_id, email, role, status, token,
+                    w.name AS workspace_name
                 FROM workspace_invites
+                JOIN workspaces w ON workspace_invites.workspace_id = w.workspace_id
                 WHERE workspace_id = $1
                 ORDER BY created_at DESC
                 """,
@@ -1431,6 +1524,7 @@ async def get_sent_invites(workspace_id: int):
                 "role":      row["role"],
                 "status":    row["status"],
                 "token":     row["token"],
+                "workspace_name": row["workspace_name"],
             }
             for row in rows
         ]
