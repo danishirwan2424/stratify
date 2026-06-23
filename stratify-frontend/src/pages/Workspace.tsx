@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import TopBar from "../components/layout/TopBar";
 import WorkspaceSideBar from "../components/workspace/WorksapceSideBar";
@@ -12,13 +12,6 @@ import UserProfile from "./UserProfile";
 
 type ProjectType = "" | "strategic" | "operational" | "analytical";
 
-type Workspace = {
-  workspace_id: number;
-  name: string;
-  owner_user_id: number;
-  is_pending: boolean;
-};
-
 export default function DataWorkspace() {
   const navigate = useNavigate();
 
@@ -30,6 +23,8 @@ export default function DataWorkspace() {
       navigate("/login", { replace: true });
     }
   }, [navigate]);
+
+
 
   const [activeView, setActiveView] = useState<
     | "create"
@@ -43,87 +38,42 @@ export default function DataWorkspace() {
 
   const [projectName, setProjectName] = useState("");
   const [projectType, setProjectTypeState] = useState<ProjectType>("strategic");
-  const [workspaceId, setWorkspaceId] = useState<number | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<number | null>(1);
   const [showSettings, setShowSettings] = useState(false);
-
-  // ── Workspace fetch — extracted so it can be called from multiple places ──
-  const fetchWorkspaces = useCallback(async () => {
+ 
+  useEffect(() => {
     const storedUser = sessionStorage.getItem("user");
     const token = sessionStorage.getItem("token");
     if (!storedUser || !token) return;
 
     const user = JSON.parse(storedUser);
 
-    try {
-      const res = await fetch(
-        `http://127.0.0.1:8000/workspaces?user_id=${user.user_id}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-
-      if (!res.ok) {
-        throw new Error(`Failed to fetch workspaces: ${res.status} ${res.statusText}`);
-      }
-
-      const data: Workspace[] = await res.json();
-
-      if (Array.isArray(data) && data.length > 0) {
-        setWorkspaces(data);
-
-        // Keep the currently selected workspace if it's still in the list.
-        // If none selected yet, pick the first non-pending workspace the user
-        // owns or belongs to.
-        setWorkspaceId((prev) => {
-          if (prev && data.some((w) => w.workspace_id === prev)) {
-            return prev; // already valid — keep it
-          }
+    fetch(`http://127.0.0.1:8000/workspaces?user_id=${user.user_id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to fetch workspaces: ${res.status} ${res.statusText}`);
+        }
+        return res.json();
+      })
+      .then((data) => {
+        console.log("Selected workspace:", workspaceId);
+        if (Array.isArray(data) && data.length > 0) {
+          // Pick the first non-pending workspace they own or belong to
           const active = data.find((w) => !w.is_pending);
-          return active ? active.workspace_id : null;
-        });
-      } else {
-        console.warn("No workspaces found for user.");
-        setWorkspaces([]);
-      }
-    } catch (err: unknown) {
-      console.error("Failed to fetch workspaces:", err);
-    }
+          if (active) {
+            setWorkspaceId(active.workspace_id);
+          } else {
+            console.warn("No active workspace found for user.");
+          }
+        } else {
+          console.warn("No workspaces found for user.");
+        }
+      })
+      .catch((err: unknown) => console.error("Failed to fetch workspaces:", err));
   }, []);
 
-  // ── Initial workspace load on mount ───────────────────────────────────────
-  useEffect(() => {
-    fetchWorkspaces();
-  }, [fetchWorkspaces]);
-
-  // ── Listen for invite-accepted so the new workspace appears immediately ───
-  //
-  // When TeamView dispatches window.dispatchEvent(new CustomEvent("invite-accepted"))
-  // after a successful accept, we re-fetch the workspace list. The newly joined
-  // workspace now exists in workspace_members so GET /workspaces will include it.
-  // We then auto-switch the active view to "recent" so the user lands directly
-  // inside their new workspace instead of staring at the invites panel.
-  useEffect(() => {
-    const handleInviteAccepted = () => {
-      console.log("🎉 invite-accepted event received — refreshing workspaces");
-      fetchWorkspaces().then(() => {
-        // Switch to recent so the user immediately sees the new workspace's dashboards
-        setActiveView("recent");
-      });
-    };
-
-    window.addEventListener("invite-accepted", handleInviteAccepted);
-    return () => window.removeEventListener("invite-accepted", handleInviteAccepted);
-  }, [fetchWorkspaces]);
-
-  // ── Also check for pendingDashboardRefresh set by TeamView ────────────────
-  useEffect(() => {
-    const pending = sessionStorage.getItem("pendingDashboardRefresh");
-    if (pending === "1") {
-      sessionStorage.removeItem("pendingDashboardRefresh");
-      fetchWorkspaces();
-    }
-  }, [activeView, fetchWorkspaces]);
-
-  // ── Upload handler ────────────────────────────────────────────────────────
   const handleUpload = async (payload: {
     file: File;
     projectName: string;
@@ -148,7 +98,9 @@ export default function DataWorkspace() {
         formData.append("workspace_id", workspaceId.toString());
       }
 
-      const res = await fetch("http://127.0.0.1:8000/upload-excel", {
+      const endpoint = "http://127.0.0.1:8000/upload-excel";
+
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${sessionStorage.getItem("token")}`,
@@ -163,10 +115,6 @@ export default function DataWorkspace() {
 
       const data = await res.json();
       console.log("✅ Dashboard created:", data);
-
-      // Refresh workspace list so any auto-created workspace appears in sidebar
-      await fetchWorkspaces();
-
       window.open(`/dashboard/${data.dashboard_id}`, "_blank");
     } catch (error: any) {
       console.error("❌ Upload error:", error);
@@ -188,26 +136,17 @@ export default function DataWorkspace() {
 
       <div className="flex flex-1 overflow-hidden">
         <div className="bg-white p-0 flex-shrink-0">
-          <WorkspaceSideBar
-            activeView={activeView}
-            setActiveView={setActiveView}
-            workspaces={workspaces}
-            selectedWorkspaceId={workspaceId}
-            onSelectWorkspace={setWorkspaceId}
-            onRefreshWorkspaces={fetchWorkspaces}
-          />
+          <WorkspaceSideBar activeView={activeView} setActiveView={setActiveView} />
         </div>
 
         <div className="flex-1 p-6 overflow-auto bg-white">
-          {activeView === "trash"    && <TrashView />}
-          {activeView === "recent"   && <RecentView workspaceId={workspaceId} />}
-          {activeView === "team"     && (
-            <TeamView workspaceId={workspaceId} />
-          )}
+          {activeView === "trash" && <TrashView />}
+          {activeView === "recent" && <RecentView />}
+          {activeView === "team" && <TeamView workspaceId={workspaceId ? Number(workspaceId) : null} />}
           {activeView === "personal" && <PersonalView />}
-          {showSettings              && <SettingsView onClose={() => setShowSettings(false)} />}
-          {activeView === "account"  && <UserProfile />}
-          {activeView === "create"   && (
+          {showSettings && <SettingsView onClose={() => setShowSettings(false)} />}
+          {activeView === "account" && <UserProfile />}
+          {activeView === "create" && (
             <CreateView
               onUpload={handleUpload}
               projectName={projectName}

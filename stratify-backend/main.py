@@ -988,29 +988,35 @@ async def permanently_delete(dashboard_id: int, user_id: int):
             row = await connection.fetchrow(
                 """
                 SELECT db.dataset_id, d.file_path FROM dashboards db
-                JOIN datasets d ON db.dataset_id = d.dataset_id
-                WHERE db.dashboard_id=$1
-                """, dashboard_id
+                LEFT JOIN datasets d ON db.dataset_id = d.dataset_id
+                WHERE db.dashboard_id=$1 AND db.user_id=$2
+                """, dashboard_id, user_id
             )
+            
             if not row:
                 raise HTTPException(status_code=404, detail="Dashboard not found")
-            dataset_id, file_path = row["dataset_id"], row["file_path"]
+                
+            dataset_id = row["dataset_id"]
+            file_path = row["file_path"]
+            
+            # Safely delete file if it exists
             if file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
                 except Exception as e:
                     print(f"Failed to delete file: {e}")
+                    
+            # Safely run the database deletions
             async with connection.transaction():
-                await connection.execute("DELETE FROM datasets WHERE dataset_id=$1", dataset_id)
+                if dataset_id:
+                    await connection.execute("DELETE FROM datasets WHERE dataset_id=$1", dataset_id)
+                    
                 await connection.execute(
                     "DELETE FROM dashboards WHERE dashboard_id=$1 AND user_id=$2",
                     dashboard_id, user_id
                 )
-        return {"message": "Project and file deleted permanently"}
+                return {"message": "Project and file deleted permanently"}
     except HTTPException:
-        raise
-    except Exception as e:
-        traceback.print_exc()
         raise HTTPException(status_code=500, detail="Error deleting project permanently.")
 
 
