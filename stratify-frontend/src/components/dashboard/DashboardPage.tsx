@@ -333,7 +333,15 @@ function InviteModal({
   const [role, setRole] = useState("member");
 
 const sendInvite = async () => {
-  const currentUserId = localStorage.getItem("user_id") || 1;
+  const storedUser = sessionStorage.getItem("user");
+
+if (!storedUser) {
+  alert("User not logged in");
+  return;
+}
+
+const user = JSON.parse(storedUser);
+const currentUserId = user.user_id;
 
   // 1. Build the payload object
   const payload = { 

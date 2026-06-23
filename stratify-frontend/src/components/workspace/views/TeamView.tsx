@@ -80,31 +80,46 @@ export default function TeamView({ workspaceId }: { workspaceId: number | null }
     if (user) setCurrentUserId(user.user_id);
   }, []);
 
-  const fetchData = useCallback(async () => {
-    if (!workspaceId || !currentUserId) return;
-    try {
-      setLoadingInvites(true);
-      const token = sessionStorage.getItem("token");
-      const headers = { Authorization: `Bearer ${token}` };
+const fetchData = useCallback(async () => {
+  console.log("workspaceId:", workspaceId);
+  console.log("currentUserId:", currentUserId);
 
-      const [sentRes, incomingRes] = await Promise.all([
-        fetch(`http://127.0.0.1:8000/api/invites/sent/${Number(workspaceId)}`, { headers }),
-        fetch(`http://127.0.0.1:8000/api/invites/incoming/${currentUserId}`, { headers }),
-      ]);
+  if (!workspaceId || !currentUserId) return;
 
-      const [sentData, incomingData] = await Promise.all([
-        sentRes.json(),
-        incomingRes.json(),
-      ]);
+  try {
+    setLoadingInvites(true);
 
-      setIncomingInvites(Array.isArray(incomingData) ? incomingData : []);
-      setSentInvites(Array.isArray(sentData) ? sentData : []);
-    } catch (err) {
-      console.error("❌ Fetch error:", err);
-    } finally {
-      setLoadingInvites(false);
-    }
-  }, [workspaceId, currentUserId]);
+    const token = sessionStorage.getItem("token");
+    const headers = { Authorization: `Bearer ${token}` };
+
+    console.log(
+      `Fetching sent invites for user ${currentUserId}`
+    );
+
+const [sentRes, incomingRes] = await Promise.all([
+  fetch(
+    `http://127.0.0.1:8000/api/invites/sent/user/${workspaceId}`,
+    { headers }
+  ),
+  fetch(
+    `http://127.0.0.1:8000/api/invites/incoming/${currentUserId}`,
+    { headers }
+  ),
+]);
+
+    const [sentData, incomingData] = await Promise.all([
+      sentRes.json(),
+      incomingRes.json(),
+    ]);
+
+    console.log("Sent Invites:", sentData);
+
+    setSentInvites(Array.isArray(sentData) ? sentData : []);
+    setIncomingInvites(Array.isArray(incomingData) ? incomingData : []);
+  } finally {
+    setLoadingInvites(false);
+  }
+}, [workspaceId, currentUserId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 

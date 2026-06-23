@@ -40,27 +40,39 @@ export default function DataWorkspace() {
   const [projectType, setProjectTypeState] = useState<ProjectType>("strategic");
   const [workspaceId, setWorkspaceId] = useState<number | null>(1);
   const [showSettings, setShowSettings] = useState(false);
-
+ 
   useEffect(() => {
-  const storedUser = sessionStorage.getItem("user");
-  const token = sessionStorage.getItem("token");
-  if (!storedUser || !token) return;
+    const storedUser = sessionStorage.getItem("user");
+    const token = sessionStorage.getItem("token");
+    if (!storedUser || !token) return;
 
-  const user = JSON.parse(storedUser);
+    const user = JSON.parse(storedUser);
 
-  fetch(`http://127.0.0.1:8000/workspaces?user_id=${user.user_id}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then((res) => res.json())
-    .then((data) => {
-      if (Array.isArray(data) && data.length > 0) {
-        // Pick the first non-pending workspace they own or belong to
-        const active = data.find((w) => !w.is_pending);
-        if (active) setWorkspaceId(active.workspace_id);
-      }
+    fetch(`http://127.0.0.1:8000/workspaces?user_id=${user.user_id}`, {
+      headers: { Authorization: `Bearer ${token}` },
     })
-    .catch((err) => console.error("Failed to fetch workspaces:", err));
-}, []);
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to fetch workspaces: ${res.status} ${res.statusText}`);
+        }
+        return res.json();
+      })
+      .then((data) => {
+        console.log("Selected workspace:", workspaceId);
+        if (Array.isArray(data) && data.length > 0) {
+          // Pick the first non-pending workspace they own or belong to
+          const active = data.find((w) => !w.is_pending);
+          if (active) {
+            setWorkspaceId(active.workspace_id);
+          } else {
+            console.warn("No active workspace found for user.");
+          }
+        } else {
+          console.warn("No workspaces found for user.");
+        }
+      })
+      .catch((err: unknown) => console.error("Failed to fetch workspaces:", err));
+  }, []);
 
   const handleUpload = async (payload: {
     file: File;
@@ -86,21 +98,7 @@ export default function DataWorkspace() {
         formData.append("workspace_id", workspaceId.toString());
       }
 
-      let endpoint = "";
-      switch (payload.projectType) {
-        case "strategic":
-          endpoint = "http://127.0.0.1:8000/upload-strategic";
-          break;
-        case "operational":
-          endpoint = "http://127.0.0.1:8000/upload-operational";
-          break;
-        case "analytical":
-          endpoint = "http://127.0.0.1:8000/upload-analytical";
-          break;
-        default:
-          alert("Please select a project type");
-          return;
-      }
+      const endpoint = "http://127.0.0.1:8000/upload-excel";
 
       const res = await fetch(endpoint, {
         method: "POST",

@@ -165,6 +165,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
+origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -172,6 +177,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.post("/upload-excel")
+async def upload_excel(
+    file: UploadFile = File(...),
+    project_name: str = Form(...),
+    project_type: str = Form(...),
+    user_id: int = Form(...),
+    workspace_id: Optional[int] = Form(None),
+):
+    return await process_upload(
+        file=file,
+        project_name=project_name,
+        project_type=project_type,
+        user_id=user_id,
+        workspace_id=workspace_id,
+    )
+
 
 
 @app.middleware("http")
@@ -606,62 +629,7 @@ async def get_workspaces(user_id: int = Query(...)):
 from fastapi import HTTPException, status
 
 
-async def process_upload(file, project_name, project_type, user_id, workspace_id, db: Session):
-    # 1. Start an explicit database transaction context block
-    try:
-        # 2. Create the workspace row FIRST if it wasn't provided or needed uniquely
-        # (Assuming your app makes a brand new workspace per dashboard upload based on project_name)
-        new_workspace = Workspaces(
-            name=project_name,
-            owner_user_id=user_id
-        )
-        db.add(new_workspace)
-        
-        # Flush pushes the workspace to the DB to generate a real 'workspace_id' 
-        # but DOES NOT save it permanently yet.
-        db.flush() 
-        
-        # 3. Handle file parsing and dataset record creation
-        # If your Excel parser throws an error here, the transaction drops straight to 'except'
-        dataset_content = await file.read()
-        # ... Your custom logic parsing excel data ...
-        
-        new_dataset = Datasets(
-            user_id=user_id,
-            dataset_name=project_name,
-            workspace_id=new_workspace.workspace_id, # Link it to the flushed ID
-            status="uploaded"
-        )
-        db.add(new_dataset)
-        db.flush()
 
-        # 4. Create the Dashboard record last
-        new_dashboard = Dashboards(
-            user_id=user_id,
-            dataset_id=new_dataset.dataset_id,
-            workspace_id=new_workspace.workspace_id,
-            title=project_name,
-            dashboard_type=project_type
-        )
-        db.add(new_dashboard)
-        
-        # 5. COMMIT everything at once only if all lines above ran flawlessly!
-        db.commit()
-        
-        return {
-            "status": "success",
-            "dashboard_id": new_dashboard.dashboard_id,
-            "workspace_id": new_workspace.workspace_id
-        }
-
-    except Exception as e:
-        # ❌ If anything fails above, completely wipe out the pending Workspace/Dataset rows
-        db.rollback() 
-        print(f"Database error during file upload: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Data processing failed: {str(e)}"
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -1270,7 +1238,7 @@ async def accept_invitation(payload: dict):
     try:
         async with db_pool.acquire() as connection:
             async with connection.transaction():
-                # 1. Fetch details of the invitation using 'created_by' instead of 'user_id'
+                # 1. Fetch details of the invitation
                 invite = await connection.fetchrow(
                     """
                     SELECT workspace_id, role, status, created_by as inviter_id 
@@ -1294,13 +1262,13 @@ async def accept_invitation(payload: dict):
                     print("⚠️ WARNING: This invitation has already been accepted previously.")
                     return {"status": "already_accepted", "message": "This invitation was already accepted."}
 
-                # 2. Mark invite as accepted
+                # 2. Mark the *invite record* as accepted (this table does have a status column)
                 await connection.execute(
                     "UPDATE workspace_invites SET status = 'accepted' WHERE token = $1", token
                 )
                 print("✅ UPDATED: Invitation table status set to 'accepted'.")
 
-                # 3. Add user to workspace_members (upsert)
+                # 3. Add user to workspace_members (upsert) WITHOUT using a status column
                 already_member = await connection.fetchval(
                     "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2",
                     workspace_id, int(user_id)
@@ -1308,18 +1276,25 @@ async def accept_invitation(payload: dict):
 
                 if already_member:
                     await connection.execute(
-                        "UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND user_id = $2",
+                        """
+                        UPDATE workspace_members 
+                        SET role = $3 
+                        WHERE workspace_id = $1 AND user_id = $2
+                        """,
                         workspace_id, int(user_id), role
                     )
-                    print(f"🔄 UPSERT: User {user_id} was already in workspace {workspace_id}.")
+                    print(f"🔄 UPSERT: User {user_id} role updated in workspace {workspace_id}.")
                 else:
                     await connection.execute(
-                        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)",
+                        """
+                        INSERT INTO workspace_members (workspace_id, user_id, role) 
+                        VALUES ($1, $2, $3)
+                        """,
                         workspace_id, int(user_id), role
                     )
                     print(f"📝 INSERT: User {user_id} added to workspace_members as '{role}'.")
 
-                # 🚀 4. Broadened Match: Link dashboards belonging to this workspace OR dashboards owned by the inviter
+                # 🚀 4. Link dashboards belonging to this workspace OR dashboards owned by the inviter
                 dashboards = await connection.fetch(
                     """
                     SELECT dashboard_id, title, workspace_id, user_id
@@ -1355,7 +1330,6 @@ async def accept_invitation(payload: dict):
         print("💥 CRITICAL DATABASE TRANSACTION ERROR:")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Failed to process invite acceptance: {str(e)}")
-
 
 # ---------------------------------------------------------------------------
 # ✅ NEW: Invitation Rejection
@@ -1414,52 +1388,51 @@ async def reject_invitation(payload: dict):
 @app.get("/api/invites/incoming/{user_id}")
 async def get_incoming_invites(user_id: int):
     if not db_pool:
-        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+        raise HTTPException(status_code=500, detail="Database pool missing.")
     try:
         async with db_pool.acquire() as connection:
-            user_row = await connection.fetchrow(
+            # First, fetch User B's email from the users table using their session user_id
+            user_email = await connection.fetchval(
                 "SELECT email FROM users WHERE user_id = $1", user_id
             )
-            if not user_row:
-                raise HTTPException(status_code=404, detail="User not found.")
+            if not user_email:
+                return []
 
+            # Find all pending invites matching their email string.
+            # We join with the workspaces and users tables to display who sent it.
             rows = await connection.fetch(
                 """
-                SELECT
+                SELECT 
                     wi.invite_id,
                     wi.email,
                     wi.role,
                     wi.status,
                     wi.token,
-                    u.username  AS inviter_username,
-                    u.email     AS inviter_email,
-                    w.name      AS workspace_name
+                    w.name AS workspace_name,
+                    u.username AS inviter_username,
+                    u.email AS inviter_email
                 FROM workspace_invites wi
-                JOIN users u ON wi.created_by = u.user_id
                 JOIN workspaces w ON wi.workspace_id = w.workspace_id
-                WHERE wi.email = $1
-                  AND wi.status = 'pending'
-                  AND wi.expires_at > NOW()
-                ORDER BY wi.created_at DESC
+                JOIN users u ON wi.created_by = u.user_id
+                WHERE LOWER(wi.email) = LOWER($1) AND wi.status = 'pending'
+                ORDER BY wi.invite_id DESC
                 """,
-                user_row["email"],
+                user_email
             )
-
-        return [
-            {
-                "invite_id":        row["invite_id"],
-                "email":            row["email"],
-                "role":             row["role"],
-                "status":           row["status"],
-                "token":            row["token"],
-                "inviter_username": row["inviter_username"],
-                "inviter_email":    row["inviter_email"],
-                "workspace_name":   row["workspace_name"],
-            }
-            for row in rows
-        ]
-    except HTTPException:
-        raise
+            
+            return [
+                {
+                    "invite_id": r["invite_id"],
+                    "email": r["email"],
+                    "role": r["role"],
+                    "status": r["status"],
+                    "token": r["token"],
+                    "workspace_name": r["workspace_name"],
+                    "inviter_username": r["inviter_username"],
+                    "inviter_email": r["inviter_email"]
+                }
+                for r in rows
+            ]
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
@@ -1499,68 +1472,60 @@ async def get_sent_invites(workspace_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/invites/sent/{workspace_id}")
-async def get_sent_invites(workspace_id: int):
+
+
+
+@app.get("/api/workspaces/{workspace_id}/members")
+async def get_workspace_members_and_invites(workspace_id: int):
     if not db_pool:
-        raise HTTPException(status_code=500, detail="Database connection pool missing.")
+        raise HTTPException(status_code=500, detail="Database pool missing.")
     try:
         async with db_pool.acquire() as connection:
-            rows = await connection.fetch(
+            # 1. Fetch current active members from workspace_members
+            member_rows = await connection.fetch(
                 """
-                SELECT invite_id, email, role, status, token,
-                    w.name AS workspace_name
-                FROM workspace_invites
-                JOIN workspaces w ON workspace_invites.workspace_id = w.workspace_id
-                WHERE workspace_id = $1
-                ORDER BY created_at DESC
+                SELECT wm.id, wm.user_id, wm.role, u.username, u.email, 'Joined' as status
+                FROM workspace_members wm
+                JOIN users u ON wm.user_id = u.user_id
+                WHERE wm.workspace_id = $1
                 """,
                 workspace_id,
             )
             
-        return [
-            {
-                "invite_id": row["invite_id"],
-                "email":     row["email"],
-                "role":      row["role"],
-                "status":    row["status"],
-                "token":     row["token"],
-                "workspace_name": row["workspace_name"],
-            }
-            for row in rows
-        ]
-    except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.get("/api/workspaces/{workspace_id}/members")
-async def get_workspace_members_fastapi(workspace_id: int):
-    if not db_pool:
-        raise HTTPException(status_code=500, detail="Database connection pool missing.")
-    try:
-        async with db_pool.acquire() as connection:
-            rows = await connection.fetch(
+            # 2. Fetch pending invitations from workspace_invites
+            invite_rows = await connection.fetch(
                 """
-                SELECT wm.id, wm.user_id, wm.role, u.username, u.email
-                FROM workspace_members wm
-                JOIN users u ON wm.user_id = u.user_id
-                WHERE wm.workspace_id = $1
-                ORDER BY
-                    CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
-                    u.username
+                SELECT invite_id as id, NULL as user_id, role, email as username, email, 'Pending Invite' as status
+                FROM workspace_invites
+                WHERE workspace_id = $1 AND status = 'pending'
                 """,
                 workspace_id,
             )
-        return [
-            {
-                "id":       row["id"],
-                "user_id":  row["user_id"],
-                "username": row["username"],
-                "email":    row["email"],
-                "role":     row["role"],
-            }
-            for row in rows
-        ]
+            
+            # Combine both lists together
+            team_roster = []
+            for r in member_rows:
+                team_roster.append({
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "username": r["username"],
+                    "email": r["email"],
+                    "role": r["role"],
+                    "status": r["status"]  # "Joined"
+                })
+                
+            for r in invite_rows:
+                team_roster.append({
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "username": r["username"],
+                    "email": r["email"],
+                    "role": r["role"],
+                    "status": r["status"]  # "Pending Invite"
+                })
+
+            return team_roster
+            
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
