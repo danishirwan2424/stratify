@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 
 type ProjectType = "strategic" | "operational" | "analytical" | "";
-
+ 
 type Props = {
   onUpload: (data: {
     file: File;

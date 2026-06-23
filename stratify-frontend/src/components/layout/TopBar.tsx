@@ -3,6 +3,7 @@ import { HelpCircle, Settings, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import logo from "../../assets/STRATIFY_3.svg";
 import Swal from "sweetalert2";
+import { useNavigate } from "react-router-dom";
 
 type MenuType = "user" | "settings" | null;
 
@@ -13,6 +14,7 @@ interface TopBarProps {
 }
 
 export default function TopBar({ onOpenSettings, onNavigateAccount }: TopBarProps) {
+  const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState<MenuType>(null);
 
   // 🔥 SETTINGS STATE
@@ -48,35 +50,43 @@ export default function TopBar({ onOpenSettings, onNavigateAccount }: TopBarProp
   }, []);
 
   // 🔥 SIGN OUT FUNCTION
-  const handleSignOut = async () => {
-    const confirm = await Swal.fire({
-      title: "Sign out?",
-      text: "You will be logged out of your account.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Yes, sign out",
+const handleSignOut = async () => {
+  // 1. Ask for confirmation FIRST
+  const confirm = await Swal.fire({
+    title: "Sign out?",
+    text: "You will be logged out of your account.",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Yes, sign out",
+  });
+
+  // 2. If they click cancel, stop here and do nothing
+  if (!confirm.isConfirmed) return;
+
+  try {
+    // 3. Clear session completely
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("user");
+    sessionStorage.clear();
+
+    // 4. Show success alert
+    await Swal.fire({
+      icon: "success",
+      title: "Signed out",
+      timer: 1200,
+      showConfirmButton: false,
     });
 
-    if (!confirm.isConfirmed) return;
+    // 5. Hard replace — wipes history so back/forward can't return to workspace
+    window.location.replace("/login");
 
-    try {
-      localStorage.removeItem("token");
-
-      await Swal.fire({
-        icon: "success",
-        title: "Signed out",
-        timer: 1200,
-        showConfirmButton: false,
-      });
-
-      window.location.href = "/login";
-    } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: "Error signing out",
-      });
-    }
-  };
+  } catch (err) {
+    Swal.fire({
+      icon: "error",
+      title: "Error signing out",
+    });
+  }
+};
 
   return (
     <div className="h-16 w-full bg-white border-b flex items-center px-4 relative">

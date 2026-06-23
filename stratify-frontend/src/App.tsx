@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import LandingPage from "./pages/LandingPage";
 import SignupPage from "./pages/SignupPage";
@@ -15,47 +15,61 @@ type User = {
 };
 
 function App() {
-  // ✅ Switch from localStorage to sessionStorage
-  const userString = sessionStorage.getItem("user");
-  let user: User | null = null;
-  
-  try {
-    if (userString) {
-      const parsed = JSON.parse(userString);
-      if (typeof parsed === "object" && parsed !== null) {
-        user = parsed as User;
-      }
+  // ✅ Read inside state so it stays reactive
+  const [userId, setUserId] = useState<string | undefined>(() => {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem("user") || "null");
+      return parsed?.user_id;
+    } catch {
+      return undefined;
     }
-  } catch (e) {
-    console.error("Failed to parse user session", e);
-  }
+  });
 
-  const userId = user?.user_id;
+  // ✅ Listen for session changes across the app (logout, login page wipe)
+  useEffect(() => {
+    const syncUser = () => {
+      try {
+        const parsed = JSON.parse(sessionStorage.getItem("user") || "null");
+        setUserId(parsed?.user_id);
+      } catch {
+        setUserId(undefined);
+      }
+    };
 
+    // Fire on storage events (cross-tab) and on page focus (same-tab navigation)
+    window.addEventListener("storage", syncUser);
+    window.addEventListener("focus", syncUser);
+
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener("focus", syncUser);
+    };
+  }, []);
+
+  // ✅ Activity ping — now stops automatically when userId clears
   useEffect(() => {
     if (!userId) return;
 
     const interval = setInterval(() => {
-      // ✅ Grab the tab-specific token
       const token = sessionStorage.getItem("token");
+      if (!token) return; // Extra safety — don't ping if token is gone
 
       fetch("http://localhost:5000/api/auth/user/activity", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          // ✅ Crucial: Pass the bearer token to clear your verifyToken middleware
-          "Authorization": `Bearer ${token}`
+          "Authorization": `Bearer ${token}`,
         },
         body: JSON.stringify({ user_id: userId }),
       })
-      .then(res => {
-        if (!res.ok) console.warn("Activity ping rejected:", res.status);
-      })
-      .catch(err => console.error("Activity ping network error:", err));
+        .then((res) => {
+          if (!res.ok) console.warn("Activity ping rejected:", res.status);
+        })
+        .catch((err) => console.error("Activity ping network error:", err));
     }, 60000);
 
     return () => clearInterval(interval);
-  }, [user?.user_id]);
+  }, [userId]);
 
   return (
     <Router>
@@ -64,7 +78,6 @@ function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
 
-        {/* 🔒 Protected Routes */}
         <Route
           path="/workspace"
           element={
