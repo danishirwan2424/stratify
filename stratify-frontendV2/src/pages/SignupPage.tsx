@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import dashboardImg from "../assets/STRATIFY_2.svg";
 
 export default function SignupPage() {
@@ -20,12 +21,14 @@ export default function SignupPage() {
     });
 
     const data = await res.json();
+    console.log("Status:", res.status);
+    console.log("Response:", data);
 
     if (res.ok) {
-      alert("Account created successfully!");
+      toast.success(data.message);
       navigate("/login");
     } else {
-      alert(data.message);
+      toast.error(data.message);
     }
   };
 

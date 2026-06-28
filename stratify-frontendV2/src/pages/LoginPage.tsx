@@ -28,30 +28,44 @@ export default function LoginPage() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
+const handleLogin = async (e) => {
+  e.preventDefault();
 
-    const res = await fetch("http://localhost:5000/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
+  const res = await fetch("http://localhost:5000/api/auth/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email, password }),
+  });
 
-    const data = await res.json();
+  const data = await res.json();
 
-    if (res.ok) {
-      sessionStorage.removeItem("user");
-      sessionStorage.setItem("user", JSON.stringify(data.user));
-      sessionStorage.setItem("token", data.token);
+  console.log(res.status);
+  console.log(data);
 
-      const role = data.user.role;
-      if (role === "superadmin" || role === "admin") {
-        navigate("/superadmin", { replace: true });
-      } else {
-        navigate("/workspace", { replace: true });
-      }
-    }
-  };
+  if (!res.ok) {
+    alert(data.message);
+    return;
+  }
+
+  if (!data.user) {
+    console.error("Backend did not return a user object.");
+    return;
+  }
+
+  sessionStorage.setItem("user", JSON.stringify(data.user));
+  sessionStorage.setItem("token", data.token);
+
+  if (
+    data.user.role === "superadmin" ||
+    data.user.role === "admin"
+  ) {
+    navigate("/superadmin", { replace: true });
+  } else {
+    navigate("/workspace", { replace: true });
+  }
+};
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-tr from-purple-700 via-indigo-900 to-blue-900 px-4">
