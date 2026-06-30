@@ -7,63 +7,27 @@ interface Props {
 }
 
 export default function ProtectedRoute({ children }: Props) {
-  useLocation(); // forces re-evaluation on route change
-  const navigate = useNavigate();
-
   const token = sessionStorage.getItem("token");
   const user = sessionStorage.getItem("user");
 
-  // ✅ Continuously monitor session while user is on the page
-  useEffect(() => {
-    const checkSession = () => {
-      const currentToken = sessionStorage.getItem("token");
-      const currentUser = sessionStorage.getItem("user");
+  console.log("DEBUG PROTECTED ROUTE:", { token, user });
 
-      // No session at all
-      if (!currentToken || !currentUser) {
-        navigate("/login", { replace: true });
-        return;
-      }
-
-      // Token expired
-      try {
-        const decoded: any = jwtDecode(currentToken);
-        if (decoded.exp * 1000 < Date.now()) {
-          sessionStorage.removeItem("token");
-          sessionStorage.removeItem("user");
-          navigate("/login", { replace: true });
-        }
-      } catch {
-        sessionStorage.removeItem("token");
-        sessionStorage.removeItem("user");
-        navigate("/login", { replace: true });
-      }
-    };
-
-    // Check immediately on mount
-    checkSession();
-
-    // Then check every 60 seconds
-    const interval = setInterval(checkSession, 60000);
-    return () => clearInterval(interval);
-  }, [navigate]);
-
-  // Synchronous guard for initial render
   if (!token || !user) {
+    console.warn("Bounced: Missing token or user structure.");
     return <Navigate to="/login" replace />;
   }
 
   try {
     const decoded: any = jwtDecode(token);
+    console.log("Decoded Token Exp:", decoded.exp * 1000, "Current Time:", Date.now());
+    
     if (decoded.exp * 1000 < Date.now()) {
-      sessionStorage.removeItem("token");
-      sessionStorage.removeItem("user");
+      console.warn("Bounced: Token is expired.");
       return <Navigate to="/login" replace />;
     }
     return <>{children}</>;
-  } catch {
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("user");
+  } catch (error) {
+    console.error("Bounced: jwtDecode crashed with error:", error);
     return <Navigate to="/login" replace />;
   }
 }

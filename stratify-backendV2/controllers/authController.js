@@ -1,5 +1,6 @@
 const pool = require("../database/connection");
 const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
 
 // =========================
 // SIGN UP
@@ -73,6 +74,7 @@ exports.signup = async (req, res) => {
     }
 };
 
+
 // =========================
 // LOGIN
 // =========================
@@ -137,13 +139,24 @@ exports.login = async (req, res) => {
             [user.user_id]
         );
 
-        // Temporary token
-        const token = "jwt_token";
+        // 2. Generate a REAL structured JWT token
+        // Use a fallback string if you haven't set up your .env file yet
+        const jwtSecret = process.env.JWT_SECRET || "your_super_secret_fallback_key";
+        
+        const token = jwt.sign(
+            { 
+                user_id: user.user_id, 
+                email: user.email, 
+                role: user.role 
+            },
+            jwtSecret,
+            { expiresIn: "1d" } // Token expires in 1 day
+        );
 
         // Return response
         res.status(200).json({
             message: "Login successful.",
-            token,
+            token, // This will now be a valid headers.payload.signature string!
             user: {
                 user_id: user.user_id,
                 username: user.username,

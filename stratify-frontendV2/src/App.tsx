@@ -5,7 +5,7 @@ import { Toaster } from "sonner";
 import LandingPage from "./pages/LandingPage";
 import SignupPage from "./pages/SignupPage";
 import LoginPage from "./pages/LoginPage";
-import Workspace from "./pages/Workspace";
+import WorkspaceDashboard from "./pages/WorkspaceDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 import DashboardPage from "./components/dashboard/DashboardPage";
 import SuperAdminPage from "./pages/SuperAdminPage";
@@ -81,10 +81,10 @@ function App() {
         <Route path="/login" element={<LoginPage />} />
 
         <Route
-          path="/workspace"
+          path="/app"
           element={
             <ProtectedRoute>
-              <Workspace />
+              <WorkspaceDashboard />
             </ProtectedRoute>
           }
         />
