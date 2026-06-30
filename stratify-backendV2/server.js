@@ -3,6 +3,7 @@ const cors = require("cors");
 
 const pool = require("./database/connection");
 const authRoutes = require("./routes/authRoutes");
+const homeRoutes = require("./routes/homeRoutes");
  
 const app = express();
 const PORT = 5000;
@@ -10,7 +11,12 @@ const PORT = 5000;
 app.use(cors());
 app.use(express.json());
 app.use("/api/auth", authRoutes);
+app.use("/api/home", homeRoutes);
 
+
+
+
+// This below is test
 // Test database route
 app.get("/test-db", async (req, res) => {
     try {

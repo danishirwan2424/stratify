@@ -1,132 +1,117 @@
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
 
+import WorkspaceSidebar from "../components/workspace/WorksapceSideBar";
+import TopBar from "../components/layout/TopBar";
+
+import type { HomeStats, ProjectItem, ActivityItem, InsightItem,} from "../components/workspace/views/Home";
+import Home from "../components/workspace/views/Home";
+import MyProjects from "../components/workspace/views/MyProjects";
+import Datasets from "../components/workspace/views/Datasets";
+import Dashboard from "../components/workspace/views/Dashboard";
+import AIAssistant from "../components/workspace/views/AIAssistant";
+import Reports from "../components/workspace/views/Reports";
+import Members from "../components/workspace/views/Members";
+import Invites from "../components/workspace/views/Invites";
+import Settings from "../components/workspace/views/Settings";
+ 
 export default function WorkspaceDashboard() {
-  const navigate = useNavigate();
-
   const user = JSON.parse(sessionStorage.getItem("user") || "{}");
+  const [activeView, setActiveView] = useState("home");
+  const [stats, setStats] = useState<HomeStats | null>(null);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [insights, setInsights] = useState<InsightItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const renderView = () => {
+    switch (activeView) {
+      case "projects":
+        return <MyProjects />;
+
+      case "datasets":
+        return <Datasets />;
+
+      case "dashboard":
+        return <Dashboard />;
+
+      case "ai":
+        return <AIAssistant />;
+
+      case "reports":
+        return <Reports />;
+
+      case "members":
+        return <Members />;
+
+      case "invites":
+        return <Invites />;
+
+      case "settings":
+        return <Settings />;
+
+      default:
+        return (
+          <Home
+            userName={user.username}
+            stats={stats}
+            projects={projects}
+            activities={activities}
+            insights={insights}
+            isLoading={loading}
+          />
+        );
+    }
+  };
+
+useEffect(() => {
+  async function loadHome() {
+    try {
+      setLoading(true);
+
+      const [
+        statsRes,
+        projectsRes,
+        activityRes,
+        insightsRes,
+      ] = await Promise.all([
+        fetch("http://localhost:5000/api/home/stats"),
+        fetch("http://localhost:5000/api/home/projects"),
+        fetch("http://localhost:5000/api/home/activity"),
+        fetch("http://localhost:5000/api/home/insights"),
+      ]);
+
+      setStats(await statsRes.json());
+      setProjects(await projectsRes.json());
+      setActivities(await activityRes.json());
+      setInsights(await insightsRes.json());
+
+    } catch (err) {
+      console.error("Failed to load Home:", err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  loadHome();
+}, []);
 
   return (
-    <main className="flex-1 bg-gray-50 min-h-screen overflow-y-auto">
- 
-      {/* Hero */}
-      <section className="px-10 pt-10">
-        <h1 className="text-4xl font-bold text-gray-900">
-          Welcome back,
-          <span className="text-indigo-600"> {user.username || "User"} 👋</span>
-        </h1>
+    <div className="flex h-screen bg-gray-100">
+    <WorkspaceSidebar
+        activeView={activeView}
+        setActiveView={setActiveView}
+    />
 
-        <p className="text-gray-500 mt-3 text-lg">
-          What would you like to analyze today?
-        </p>
+    <div className="flex flex-col flex-1">
 
-        <div className="flex gap-4 mt-8">
-          <button
-            onClick={() => navigate("/workspace")}
-            className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition"
-          >
-            + New Project
-          </button>
+        <TopBar />
 
-          <button
-            className="px-6 py-3 rounded-xl border border-gray-300 hover:bg-gray-100 font-medium transition"
-          >
-            Upload Dataset
-          </button>
-        </div>
-      </section>
+        <main className="flex-1 overflow-y-auto">
+            {renderView()}
+        </main>
 
-      {/* Recent Projects */}
-      <section className="px-10 mt-12">
-        <div className="flex justify-between items-center mb-5">
-          <h2 className="text-2xl font-bold text-gray-800">
-            Recent Projects
-          </h2>
+    </div>
 
-          <button className="text-indigo-600 hover:underline">
-            View All
-          </button>
-        </div>
-
-        <div className="grid grid-cols-4 gap-6">
-
-          {[1, 2, 3, 4].map((project) => (
-            <div
-              key={project}
-              className="bg-white rounded-2xl shadow-sm border hover:shadow-lg transition cursor-pointer"
-            >
-              <div className="h-36 rounded-t-2xl bg-gradient-to-br from-indigo-500 to-purple-600"></div>
-
-              <div className="p-5">
-                <h3 className="font-semibold text-lg">
-                  Project {project}
-                </h3>
-
-                <p className="text-gray-500 text-sm mt-2">
-                  Last opened 2 hours ago
-                </p>
-
-                <div className="flex justify-between mt-5 text-sm text-gray-600">
-                  <span>📊 6 Charts</span>
-                  <span>📁 Excel</span>
-                </div>
-              </div>
-            </div>
-          ))}
-
-        </div>
-      </section>
-
-      {/* AI Suggestions */}
-      <section className="px-10 mt-12">
-        <h2 className="text-2xl font-bold text-gray-800 mb-5">
-          Stratify AI Suggestions
-        </h2>
-
-        <div className="rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-8">
-
-          <h3 className="text-xl font-semibold">
-            Build dashboards faster with AI
-          </h3>
-
-          <p className="mt-3 text-indigo-100 max-w-3xl">
-            Upload your Excel dataset and let Stratify automatically
-            generate KPIs, visualizations, trend analysis, and
-            actionable business insights in seconds.
-          </p>
-
-          <button className="mt-6 bg-white text-indigo-600 px-6 py-3 rounded-xl font-semibold hover:bg-gray-100 transition">
-            Start with AI
-          </button>
-
-        </div>
-      </section>
-
-      {/* Recent Activity */}
-      <section className="px-10 mt-12 pb-12">
-        <h2 className="text-2xl font-bold text-gray-800 mb-5">
-          Recent Activity
-        </h2>
-
-        <div className="bg-white rounded-2xl shadow-sm border divide-y">
-
-          <div className="p-5 flex justify-between">
-            <span>📊 Student Performance Dashboard created</span>
-            <span className="text-gray-500">Today</span>
-          </div>
-
-          <div className="p-5 flex justify-between">
-            <span>📁 Sales Dataset uploaded</span>
-            <span className="text-gray-500">Yesterday</span>
-          </div>
-
-          <div className="p-5 flex justify-between">
-            <span>🤖 AI generated Executive Summary</span>
-            <span className="text-gray-500">2 days ago</span>
-          </div>
-
-        </div>
-      </section>
-
-    </main>
+</div>
   );
 }

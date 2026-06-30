@@ -1,8 +1,30 @@
 import { useState } from "react";
-import { Folder, Plus, Users, Trash2, Clock, ChevronLeft, ChevronRight, LayoutDashboard } from "lucide-react";
+import {
+  Home,
+  FolderOpen,
+  Database,
+  LayoutDashboard,
+  Bot,
+  FileText,
+  Users,
+  UserPlus,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+
 
 // 🆕 Step 1: Add "account" directly to the view state Union definition type
-type WorkspaceView = "create" | "recent" | "team" | "personal" | "trash" | "account";
+type WorkspaceView =
+  | "home"
+  | "projects"
+  | "datasets"
+  | "dashboard"
+  | "ai"
+  | "reports"
+  | "members"
+  | "invites"
+  | "settings";
 
 interface Props {
   activeView: WorkspaceView;
@@ -13,20 +35,76 @@ export default function WorkspaceSideBar({ activeView, setActiveView }: Props) {
   const [collapsed, setCollapsed] = useState(false);
 
   // We leave this exactly as you had it so no new item appears in the UI menu list!
-  const menuSections = [
-    {
-      title: "Create",
-      items: [{ id: "create", label: "New Project", icon: Plus }],
-    },
-    {
-      title: "Workspace",
-      items: [
-        { id: "recent", label: "Recent", icon: Clock },
-        { id: "team", label: "Team Collaboration", icon: Users },
-        { id: "trash", label: "Trash", icon: Trash2 },
-      ],
-    },
-  ];
+const menuSections = [
+  {
+    title: "Workspace",
+    items: [
+      {
+        id: "home",
+        label: "Home",
+        icon: Home,
+      },
+      {
+        id: "projects",
+        label: "My Projects",
+        icon: FolderOpen,
+      },
+      {
+        id: "datasets",
+        label: "Datasets",
+        icon: Database,
+      },
+      {
+        id: "dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+      },
+    ],
+  },
+
+  {
+    title: "Collaboration",
+    items: [
+      {
+        id: "members",
+        label: "Members",
+        icon: Users,
+      },
+      {
+        id: "invites",
+        label: "Invites",
+        icon: UserPlus,
+      },
+    ],
+  },
+
+  {
+    title: "AI & Reports",
+    items: [
+      {
+        id: "ai",
+        label: "AI Assistant",
+        icon: Bot,
+      },
+      {
+        id: "reports",
+        label: "Reports",
+        icon: FileText,
+      },
+    ],
+  },
+
+  {
+    title: "System",
+    items: [
+      {
+        id: "settings",
+        label: "Settings",
+        icon: Settings,
+      },
+    ],
+  },
+];
 
   return (
     <div
