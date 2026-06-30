@@ -13,6 +13,7 @@ import Reports from "../components/workspace/views/Reports";
 import Members from "../components/workspace/views/Members";
 import Invites from "../components/workspace/views/Invites";
 import Settings from "../components/workspace/views/Settings";
+import NewProject from "../components/workspace/views/NewProject/NewProject";
  
 export default function WorkspaceDashboard() {
   const user = JSON.parse(sessionStorage.getItem("user") || "{}");
@@ -48,6 +49,13 @@ export default function WorkspaceDashboard() {
 
       case "settings":
         return <Settings />;
+      
+      case "newProject":
+        return (
+          <NewProject
+            onCancel={() => setActiveView("home")}
+          />
+        );
 
       default:
         return (
@@ -58,6 +66,8 @@ export default function WorkspaceDashboard() {
             activities={activities}
             insights={insights}
             isLoading={loading}
+            onCreateProject={() => setActiveView("newProject")}
+            onUploadDataset={() => setActiveView("newProject")}
           />
         );
     }
