@@ -1,89 +1,172 @@
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, Sparkles, Loader2, CheckCircle2 } from "lucide-react";
+
+interface Dataset {
+  dataset_id: number;
+  dataset_name: string;
+  row_count?: number;
+  column_count?: number;
+}
 
 interface Props {
   projectId: number;
-  datasets: any[];
+  datasets: Dataset[];
   onBack: () => void;
+  onFinish: (config: { objective: string; instructions: string }) => void; // Added to trigger dashboard finalization
 }
+
+const OBJECTIVES = [
+  { id: "insights", title: "General Insights & Trends", desc: "Discover hidden patterns and core business metrics automatically." },
+  { id: "predictive", title: "Predictive Analytics", desc: "Focus the AI on forecasting and identifying future outcomes." },
+  { id: "executive", title: "Executive Summary", desc: "Generate text-heavy operational summaries for stakeholder presentation." }
+];
 
 export default function AISetup({
   projectId,
   datasets,
   onBack,
+  onFinish,
 }: Props) {
+  const [selectedObjective, setSelectedObjective] = useState("insights");
+  const [customInstructions, setCustomInstructions] = useState("");
+  const [generating, setGenerating] = useState(false);
+
+  async function handleGenerateDashboard() {
+    try {
+      setGenerating(true);
+      // Pass the configurations back to the parent layout for the final backend submission/routing
+      await onFinish({
+        objective: selectedObjective,
+        instructions: customInstructions,
+      });
+    } catch (err) {
+      console.error(err);
+      alert("Failed to kick off AI processing pipeline.");
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   return (
-    <div className="h-full p-6 bg-gray-50">
-
-      <h1 className="text-3xl font-bold">
-        AI Analysis Setup
-      </h1>
-
-      <p className="text-gray-500 mt-2">
-        Configure how Stratify AI will analyze your uploaded datasets.
-      </p>
-
-      <div className="bg-white rounded-2xl border mt-6 p-8">
-
-        <div className="flex items-center gap-3">
-
-          <Sparkles className="text-violet-600"/>
-
-          <div>
-
-            <h2 className="font-semibold">
-              Ready for Analysis
-            </h2>
-
-            <p className="text-gray-500 text-sm">
-              Project ID: {projectId}
-            </p>
-
-          </div>
-
-        </div>
-
-        <div className="mt-8">
-
-          <p className="font-medium mb-3">
-            Uploaded Datasets
-          </p>
-
-          <div className="space-y-2">
-
-            {datasets.map((dataset:any)=>(
-              <div
-                key={dataset.id}
-                className="border rounded-xl p-3"
-              >
-                {dataset.name}
-              </div>
-            ))}
-
-          </div>
-
-        </div>
-
-        <div className="flex justify-between mt-8">
-
-          <button
-            onClick={onBack}
-            className="border rounded-xl px-5 py-2 flex items-center gap-2"
-          >
-            <ArrowLeft size={18}/>
-            Back
-          </button>
-
-          <button
-            className="bg-violet-600 text-white rounded-xl px-6 py-3"
-          >
-            Generate Dashboard
-          </button>
-
-        </div>
-
+    <div className="h-full p-8 bg-gray-50 flex flex-col overflow-y-auto">
+      {/* Header */}
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold flex items-center gap-3">
+          AI Analysis Setup <Sparkles className="text-violet-600 fill-violet-100 animate-pulse" size={28} />
+        </h1>
+        <p className="text-gray-500 mt-2">
+          Configure how Stratify AI parses, cross-references, and models your data.
+        </p>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left/Middle Column: Configuration Inputs */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Section 1: Choose Objective */}
+          <div className="bg-white rounded-2xl border p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900">1. Select Analysis Core Objective</h2>
+            <div className="grid grid-cols-1 gap-3">
+              {OBJECTIVES.map((obj) => {
+                const isSelected = selectedObjective === obj.id;
+                return (
+                  <div
+                    key={obj.id}
+                    onClick={() => setSelectedObjective(obj.id)}
+                    className={`p-4 rounded-xl border-2 text-left cursor-pointer transition-all flex items-start gap-4 ${
+                      isSelected 
+                        ? "border-violet-600 bg-violet-50/40 shadow-sm" 
+                        : "border-gray-200 hover:border-gray-300 bg-white"
+                    }`}
+                  >
+                    <div className={`mt-0.5 rounded-full p-0.5 ${isSelected ? "text-violet-600" : "text-gray-300"}`}>
+                      <CheckCircle2 size={20} className={isSelected ? "fill-violet-100" : ""} />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-gray-900">{obj.title}</h3>
+                      <p className="text-sm text-gray-500 mt-1">{obj.desc}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Section 2: Custom Prompt/Context */}
+          <div className="bg-white rounded-2xl border p-6 space-y-3">
+            <h2 className="text-lg font-semibold text-gray-900">2. Additional Context / Instructions</h2>
+            <p className="text-sm text-gray-500">
+              Mention specific target columns, anomalies you expect, or business questions you need answers to.
+            </p>
+            <textarea
+              value={customInstructions}
+              onChange={(e) => setCustomInstructions(e.target.value)}
+              placeholder="e.g., Focus primarily on customer churn patterns correlated against monthly spend. Disregard internal test data codes from Row H."
+              rows={4}
+              className="w-full border border-gray-200 rounded-xl px-4 py-3 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-600 transition"
+            />
+          </div>
+        </div>
+
+        {/* Right Column: Pipeline Context Summary */}
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl border p-6 space-y-6 sticky top-6">
+            <div>
+              <h3 className="font-semibold text-gray-900 mb-1">Target Project</h3>
+              <p className="text-sm font-mono text-gray-500">Project UUID Reference: #{projectId}</p>
+            </div>
+
+            <hr className="border-gray-100" />
+
+            <div>
+              <h3 className="font-semibold text-gray-900 mb-3">Context Payload Scope</h3>
+              <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                {datasets.map((dataset) => (
+                  <div
+                    key={dataset.dataset_id}
+                    className="border border-gray-100 rounded-xl p-3 bg-gray-50/50 flex flex-col"
+                  >
+                    <span className="text-sm font-medium text-gray-800 truncate">
+                      {dataset.dataset_name}
+                    </span>
+                    <span className="text-xs text-gray-400 mt-1">
+                      {dataset.row_count?.toLocaleString()} rows × {dataset.column_count} cols
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-gray-100 flex flex-col gap-3">
+              <button
+                disabled={generating}
+                onClick={handleGenerateDashboard}
+                className="w-full bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white font-medium rounded-xl py-3 flex items-center justify-center gap-2 shadow-sm transition"
+              >
+                {generating ? (
+                  <>
+                    <Loader2 className="animate-spin" size={18} />
+                    Processing Data...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={18} className="fill-white/20" />
+                    Generate Dashboard
+                  </>
+                )}
+              </button>
+
+              <button
+                disabled={generating}
+                onClick={onBack}
+                className="w-full border border-gray-200 hover:bg-gray-50 disabled:bg-gray-100 text-gray-700 rounded-xl py-3 flex items-center justify-center gap-2 transition"
+              >
+                <ArrowLeft size={18} />
+                Back to Datasets
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
