@@ -2,14 +2,13 @@ const express = require("express");
 const router = express.Router();
 
 const upload = require("../middleware/upload");
-const {
-    uploadDataset,
-} = require("../controllers/datasetController");
+// 🚀 Option A: Destructured functions are imported here safely
+const { uploadDataset, updateDatasetTags } = require("../controllers/datasetController");
 
-router.post(
-    "/upload",
-    upload.single("file"),
-    uploadDataset
-);
+// Existing upload route
+router.post("/upload", upload.single("file"), uploadDataset);
+
+// 🚀 Fix: Use the destructured function directly and remove the duplicate line!
+router.put("/:dataset_id/tags", updateDatasetTags);
 
 module.exports = router;

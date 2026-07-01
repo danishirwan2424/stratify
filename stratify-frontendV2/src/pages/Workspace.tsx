@@ -74,12 +74,13 @@ export default function DataWorkspace() {
       .catch((err: unknown) => console.error("Failed to fetch workspaces:", err));
   }, []);
 
-  const handleUpload = async (payload: {
+const handleUpload = async (payload: {
     file: File;
     projectName: string;
     projectType: string;
   }) => {
     try {
+      // 1. Authenticate user before doing anything else
       const storedUser = sessionStorage.getItem("user");
       const user = storedUser ? JSON.parse(storedUser) : null;
 
@@ -88,18 +89,24 @@ export default function DataWorkspace() {
         return;
       }
 
+      // 2. Initialize a single FormData object cleanly
       const formData = new FormData();
       formData.append("file", payload.file);
       formData.append("project_name", payload.projectName);
       formData.append("project_type", payload.projectType);
       formData.append("user_id", String(user.user_id));
 
+      // 3. Conditionally append workspace tracking parameters if active
       if (workspaceId) {
         formData.append("workspace_id", workspaceId.toString());
       }
 
-      const endpoint = "http://127.0.0.1:8000/upload-excel";
+      // 🚀 Option C Tags Integration: 
+      // If your backend endpoint (http://127.0.0.1:8000/upload-excel) expects optional tagging strings,
+      // you can safely append them here under your fresh formData instance like this:
+      // formData.append("tags", "Medical, Cleaned");
 
+      const endpoint = "http://127.0.0.1:8000/upload-excel";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -116,6 +123,7 @@ export default function DataWorkspace() {
       const data = await res.json();
       console.log("✅ Dashboard created:", data);
       window.open(`/dashboard/${data.dashboard_id}`, "_blank");
+      
     } catch (error: any) {
       console.error("❌ Upload error:", error);
       alert(`Upload failed!\n${error.message}`);

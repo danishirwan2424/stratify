@@ -74,7 +74,7 @@ exports.updateAIConfig = async (req, res) => {
             [
                 ai_objective, 
                 custom_instructions, 
-                status || 'Active', 
+                status || 'Completed', 
                 projectId
             ]
         );

@@ -6,10 +6,10 @@ const {
     updateAIConfig,
 } = require("../controllers/projectController");
 
-// POST /api/projects
+// This matches POST http://localhost:5000/api/projects
 router.post("/", createProject);
 
-// PUT /api/projects/:projectId/ai-config
-router.put("/:projectId/ai-config", updateAIConfig);
+// This matches PUT http://localhost:5000/api/projects/:projectId/ai-config
+router.put("/:projectId/ai-config", updateAIConfig); 
 
 module.exports = router;

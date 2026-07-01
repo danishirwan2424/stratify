@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, Sparkles, Loader2, CheckCircle2 } from "lucide-react";
+import WizardSteps from "./WizardSteps";
 
 interface Dataset {
   dataset_id: number;
@@ -12,13 +13,14 @@ interface Props {
   projectId: number;
   datasets: Dataset[];
   onBack: () => void;
-  onFinish: (config: { objective: string; instructions: string }) => void; // Added to trigger dashboard finalization
+  onFinish: (config: { objective: string; instructions: string }) => void;
+  rawFileObject: File | null;
 }
 
 const OBJECTIVES = [
   { id: "insights", title: "General Insights & Trends", desc: "Discover hidden patterns and core business metrics automatically." },
   { id: "predictive", title: "Predictive Analytics", desc: "Focus the AI on forecasting and identifying future outcomes." },
-  { id: "executive", title: "Executive Summary", desc: "Generate text-heavy operational summaries for stakeholder presentation." }
+  { id: "executive", title: "Executive Summary", desc: "Generate text-heavy operational summaries for stakeholder presentation." },
 ];
 
 export default function AISetup({
@@ -26,22 +28,57 @@ export default function AISetup({
   datasets,
   onBack,
   onFinish,
+  rawFileObject,
 }: Props) {
   const [selectedObjective, setSelectedObjective] = useState("insights");
   const [customInstructions, setCustomInstructions] = useState("");
   const [generating, setGenerating] = useState(false);
 
   async function handleGenerateDashboard() {
+    if (!rawFileObject) {
+      alert("No uploaded file found. Please go back and re-add your dataset.");
+      return;
+    }
+
     try {
       setGenerating(true);
-      // Pass the configurations back to the parent layout for the final backend submission/routing
-      await onFinish({
-        objective: selectedObjective,
-        instructions: customInstructions,
+
+      // Open the canvas early so it's ready the moment analysis completes.
+      const canvasUrl = `/projects/${projectId}/canvas?objective=${selectedObjective}`;
+      window.open(canvasUrl, "_blank");
+
+      const formData = new FormData();
+      formData.append("objective", selectedObjective);
+      formData.append("instructions", customInstructions);
+      formData.append("file", rawFileObject);
+
+      const response = await fetch("http://localhost:8000/analytics/analyze-and-layout", {
+        method: "POST",
+        body: formData,
       });
+      if (!response.ok) {
+        throw new Error(`Server returned HTTP code ${response.status}`);
+      }
+      const data = await response.json();
+
+      if (data.status === "success" || data.status === "no_chartable_columns") {
+        // Cross-tab handoff: the canvas tab reads this via the storage event.
+        localStorage.setItem(
+          `analytics_state_${projectId}`,
+          JSON.stringify({
+            widgets: data.widgets || [],
+            rows: data.rows || [],
+            objective: selectedObjective,
+          })
+        );
+
+        onFinish({ objective: selectedObjective, instructions: customInstructions });
+      } else {
+        alert("AI processing error. Please try again.");
+      }
     } catch (err) {
-      console.error(err);
-      alert("Failed to kick off AI processing pipeline.");
+      console.error("Dashboard generation error:", err);
+      alert("Analysis failed. Please check your connection and try again.");
     } finally {
       setGenerating(false);
     }
@@ -50,21 +87,25 @@ export default function AISetup({
   return (
     <div className="h-full p-8 bg-gray-50 flex flex-col overflow-y-auto">
       {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold flex items-center gap-3">
-          AI Analysis Setup <Sparkles className="text-violet-600 fill-violet-100 animate-pulse" size={28} />
-        </h1>
-        <p className="text-gray-500 mt-2">
-          Configure how Stratify AI parses, cross-references, and models your data.
-        </p>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold flex items-center gap-3 text-gray-900">
+            AI Analysis Setup
+            <Sparkles className="text-violet-600 fill-violet-100" size={26} />
+          </h1>
+          <p className="text-gray-500 mt-2">
+            Configure how Stratify AI parses, cross-references, and models your data.
+          </p>
+        </div>
+
+        <WizardSteps currentStep={3} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left/Middle Column: Configuration Inputs */}
+        {/* Left/Middle column */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Section 1: Choose Objective */}
-          <div className="bg-white rounded-2xl border p-6 space-y-4">
-            <h2 className="text-lg font-semibold text-gray-900">1. Select Analysis Core Objective</h2>
+          <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900">1. Select Analysis Objective</h2>
             <div className="grid grid-cols-1 gap-3">
               {OBJECTIVES.map((obj) => {
                 const isSelected = selectedObjective === obj.id;
@@ -73,8 +114,8 @@ export default function AISetup({
                     key={obj.id}
                     onClick={() => setSelectedObjective(obj.id)}
                     className={`p-4 rounded-xl border-2 text-left cursor-pointer transition-all flex items-start gap-4 ${
-                      isSelected 
-                        ? "border-violet-600 bg-violet-50/40 shadow-sm" 
+                      isSelected
+                        ? "border-violet-600 bg-violet-50/40 shadow-sm"
                         : "border-gray-200 hover:border-gray-300 bg-white"
                     }`}
                   >
@@ -91,8 +132,7 @@ export default function AISetup({
             </div>
           </div>
 
-          {/* Section 2: Custom Prompt/Context */}
-          <div className="bg-white rounded-2xl border p-6 space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-3">
             <h2 className="text-lg font-semibold text-gray-900">2. Additional Context / Instructions</h2>
             <p className="text-sm text-gray-500">
               Mention specific target columns, anomalies you expect, or business questions you need answers to.
@@ -100,25 +140,25 @@ export default function AISetup({
             <textarea
               value={customInstructions}
               onChange={(e) => setCustomInstructions(e.target.value)}
-              placeholder="e.g., Focus primarily on customer churn patterns correlated against monthly spend. Disregard internal test data codes from Row H."
+              placeholder="e.g., Focus on customer churn patterns correlated against monthly spend. Disregard internal test data codes from Row H."
               rows={4}
               className="w-full border border-gray-200 rounded-xl px-4 py-3 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-600 transition"
             />
           </div>
         </div>
 
-        {/* Right Column: Pipeline Context Summary */}
+        {/* Right column */}
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl border p-6 space-y-6 sticky top-6">
+          <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-6 sticky top-6">
             <div>
               <h3 className="font-semibold text-gray-900 mb-1">Target Project</h3>
-              <p className="text-sm font-mono text-gray-500">Project UUID Reference: #{projectId}</p>
+              <p className="text-sm font-mono text-gray-500">Project ID: #{projectId}</p>
             </div>
 
             <hr className="border-gray-100" />
 
             <div>
-              <h3 className="font-semibold text-gray-900 mb-3">Context Payload Scope</h3>
+              <h3 className="font-semibold text-gray-900 mb-3">Datasets in Scope</h3>
               <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
                 {datasets.map((dataset) => (
                   <div
