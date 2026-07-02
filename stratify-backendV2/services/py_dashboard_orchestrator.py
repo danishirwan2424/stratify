@@ -77,7 +77,7 @@ def generate_dashboard_layout(df: pd.DataFrame, objective: str = "analytical", m
         # Strategy: Focus on advanced distributions and continuous trends
         # Bar chart filter fallback layer rules
         bar_winners = [c for c in winners if c.chart_type == "bar"]
-        for c in bar_winners[:3]:
+        for c in bar_winners[:1]:
             final_widgets.append({
                 "type": "bar",
                 "title": f"Analytical View: {c.title}",
@@ -124,7 +124,7 @@ def generate_dashboard_layout(df: pd.DataFrame, objective: str = "analytical", m
     elif objective == "tactical":
         # Strategy: Cross-sectional comparisons, performance leaderboards
         bar_winners = [c for c in winners if c.chart_type == "bar"]
-        for idx, c in enumerate(bar_winners[:4]):
+        for idx, c in enumerate(bar_winners[:1]):
             final_widgets.append({
                 "type": "bar",
                 "title": f"Segment Performance: {c.title}",
