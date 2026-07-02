@@ -18,9 +18,20 @@ interface Props {
 }
 
 const OBJECTIVES = [
-  { id: "insights", title: "General Insights & Trends", desc: "Discover hidden patterns and core business metrics automatically." },
-  { id: "predictive", title: "Predictive Analytics", desc: "Focus the AI on forecasting and identifying future outcomes." },
-  { id: "executive", title: "Executive Summary", desc: "Generate text-heavy operational summaries for stakeholder presentation." },
+  { 
+    id: "analytical", 
+    title: "Analytical Dashboard", 
+    desc: "Use vast historical data to identify trends, compare variables, and predict outcomes." 
+  },
+  { 
+    id: "strategic", 
+    title: "Strategic Dashboard", 
+    desc: "Monitor long-term business strategies and high-level KPIs for executives and stakeholders." },
+  { 
+    id: "tactical", 
+    title: "Tactical Dashboard", 
+    desc: "Help mid-level managers track the performance of specific departments, campaigns, or projects." 
+  },
 ];
 
 export default function AISetup({
@@ -57,7 +68,8 @@ export default function AISetup({
         body: formData,
       });
       if (!response.ok) {
-        throw new Error(`Server returned HTTP code ${response.status}`);
+        const errBody = await response.json().catch(() => null);
+        throw new Error(`Server returned HTTP code ${response.status}: ${errBody?.message || "Unknown error"}`);
       }
       const data = await response.json();
 

@@ -13,6 +13,14 @@ from typing import Literal
 import pandas as pd
 
 ColumnKind = Literal["numeric", "categorical", "datetime", "boolean", "text"]
+ColumnRole = Literal["label", "identifier", "measure", "date"]
+
+_ID_TOKENS = ("id", "uuid", "_key", "code", "index", "no.", "number", "ref")
+_LABEL_TOKENS = (
+    "name", "category", "type", "region", "product", "department",
+    "status", "group", "title", "segment", "brand", "team", "channel",
+    "location", "state", "city", "country",
+)
 
 
 @dataclass
@@ -22,7 +30,38 @@ class ColumnProfile:
     cardinality: int
     null_ratio: float
     is_non_negative: bool = False   # relevant for pie eligibility
+    role: ColumnRole = "label"      # NEW: semantic role, distinct from raw dtype
     sample_values: list = field(default_factory=list)
+
+
+def _infer_role(col_name: str, dtype: ColumnKind, cardinality: int, n_rows: int) -> ColumnRole:
+    """
+    Classifies WHY a column has the dtype it does, so analyzers can tell a
+    genuine category label ('Region') apart from a low-cardinality
+    identifier ('store_id') that happens to share the same dtype.
+    """
+    name = col_name.lower().strip()
+    cardinality_ratio = cardinality / n_rows if n_rows else 0
+
+    if dtype == "datetime":
+        return "date"
+    if dtype == "numeric":
+        return "measure"
+    if dtype == "boolean":
+        return "label"
+
+    # categorical or text from here on
+    looks_like_id = any(tok in name for tok in _ID_TOKENS)
+    looks_like_label = any(tok in name for tok in _LABEL_TOKENS)
+
+    if dtype == "text":
+        return "identifier"  # too many unique values to be a bar-chart axis
+    if looks_like_id and not looks_like_label:
+        return "identifier"
+    if cardinality_ratio > 0.9 and not looks_like_label:
+        return "identifier"  # near-unique values, e.g. free text with no repeats
+
+    return "label"
 
 
 def profile_dataframe(df: pd.DataFrame) -> list[ColumnProfile]:
@@ -61,6 +100,7 @@ def profile_dataframe(df: pd.DataFrame) -> list[ColumnProfile]:
                 cardinality=int(cardinality),
                 null_ratio=float(null_ratio),
                 is_non_negative=is_non_negative,
+                role=_infer_role(col, dtype, int(cardinality), n_rows),
                 sample_values=series.dropna().head(3).tolist(),
             )
         )
@@ -77,3 +117,8 @@ def categorical_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
 
 def datetime_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
     return [p for p in profiles if p.dtype == "datetime"]
+
+
+def label_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
+    """Categorical columns that are genuine row/category titles, not identifiers."""
+    return [p for p in profiles if p.dtype == "categorical" and p.role == "label"]

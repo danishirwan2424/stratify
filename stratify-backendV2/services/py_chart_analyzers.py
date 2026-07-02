@@ -15,7 +15,13 @@ from dataclasses import dataclass
 from typing import Literal
 import pandas as pd
 
-from services.py_column_profiler import ColumnProfile, numeric_cols, categorical_cols, datetime_cols
+from services.py_column_profiler import (
+    ColumnProfile,
+    numeric_cols,
+    categorical_cols,
+    datetime_cols,
+    label_cols,
+)
 
 ChartType = Literal["bar", "line", "pie"]
 
@@ -63,7 +69,12 @@ class BarChartAnalyzer(BaseChartAnalyzer):
     def analyze(self, df: pd.DataFrame, profiles: list[ColumnProfile]) -> list[ChartCandidate]:
         candidates: list[ChartCandidate] = []
 
-        for cat in categorical_cols(profiles):
+        # Prefer genuine label columns; only fall back to raw categoricals
+        # (e.g. identifier-like) if nothing else is available, so a dataset
+        # with no obvious title column still produces something.
+        x_candidates = label_cols(profiles) or categorical_cols(profiles)
+
+        for cat in x_candidates:
             if not (self.MIN_GROUPS <= cat.cardinality <= self.MAX_GROUPS):
                 continue
 

@@ -1,77 +1,170 @@
+import { useState, useMemo } from "react";
+import { Settings2, BarChart3 } from "lucide-react";
+
 interface BarChartProps {
   datasetRows: Record<string, any>[];
   xAxis: string;
   yAxis: string;
+  onAxisChange: (axis: "x" | "y", value: string) => void;
 }
 
-export default function BarChartRender({ datasetRows, xAxis, yAxis }: BarChartProps) {
+function formatValue(n: number): string {
+  return new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+}
+
+export default function BarChartRender({
+  datasetRows,
+  xAxis,
+  yAxis,
+  onAxisChange,
+}: BarChartProps) {
+  const [showDropdown, setShowDropdown] = useState<boolean>(false);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const availableColumns = useMemo(
+    () => Object.keys(datasetRows?.[0] || {}),
+    [datasetRows]
+  );
+
+  const processedData = useMemo(() => {
+    if (!datasetRows || datasetRows.length === 0) return [];
+    const aggregatedMap: Record<string, number> = {};
+    datasetRows.forEach((row) => {
+      const label = String(row[xAxis] ?? "Unknown");
+      const value = Number(row[yAxis] ?? 0);
+      aggregatedMap[label] = (aggregatedMap[label] || 0) + value;
+    });
+    return Object.entries(aggregatedMap)
+      .map(([label, value]) => ({ label, value }))
+      .slice(0, 15);
+  }, [datasetRows, xAxis, yAxis]);
+
+  const maxValue = useMemo(
+    () => Math.max(...processedData.map((d) => d.value), 1),
+    [processedData]
+  );
+
+  const gridLines = useMemo(() => {
+    const steps = 4;
+    return Array.from({ length: steps + 1 }, (_, i) => (maxValue / steps) * i).reverse();
+  }, [maxValue]);
+
   if (!datasetRows || datasetRows.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full w-full text-gray-400 text-sm">
-        No rows available to chart.
+      <div className="flex flex-col items-center justify-center h-full w-full text-slate-400 gap-2">
+        <BarChart3 size={28} strokeWidth={1.5} />
+        <span className="text-sm font-medium">No rows available to chart.</span>
       </div>
     );
   }
 
-  // 🛠️ FIX: AGGREGATE / SUM DATA BY X-AXIS LABELS
-  // This collapses 1,025 rows into distinct group columns (e.g., aggregating by Sex or Chest Pain Type)
-  const aggregatedMap: Record<string, number> = {};
-  
-  datasetRows.forEach((row) => {
-    const label = String(row[xAxis] ?? "Unknown");
-    const value = Number(row[yAxis] ?? 0);
-    aggregatedMap[label] = (aggregatedMap[label] || 0) + value;
-  });
-
-  // Convert map back to an array structure for easy mapping
-  let processedData = Object.entries(aggregatedMap).map(([label, value]) => ({
-    [xAxis]: label,
-    [yAxis]: value,
-  }));
-
-  // Fallback: If aggregation yields too many unique elements (like parsing direct unique continuous ages),
-  // limit the dataset array view bounds to the Top 15 rows to protect flexbox limits.
-  if (processedData.length > 15) {
-    processedData = processedData.slice(0, 15);
-  }
-
-  // Compute maximum bounds dynamically from the processed subsets
-  const values = processedData.map(row => Number(row[yAxis] || 0));
-  const maxValue = Math.max(...values, 1);
-
   return (
-    <div className="flex-1 p-5 bg-white flex items-end gap-4 justify-around min-h-0 w-full h-full border-t border-slate-100">
-      {processedData.map((row, idx) => {
-        const rawLabel = String(row[xAxis] || "Unknown");
-        const rawValue = Number(row[yAxis] || 0);
-        const computedPercentageHeight = (rawValue / maxValue) * 100;
+    <div className="flex flex-col h-full w-full relative">
+      {/* Configure-axes control */}
+      <div className="absolute top-3 right-3 z-20">
+        <button
+          onClick={() => setShowDropdown((v) => !v)}
+          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 transition shadow-xs flex items-center gap-1.5 text-xs font-medium"
+        >
+          <Settings2 size={14} />
+          <span>Configure</span>
+        </button>
 
-        // Clean descriptive shorthand display strings if values are long
-        const displayLabel = rawLabel.length > 12 ? `${rawLabel.slice(0, 10)}...` : rawLabel;
-
-        return (
-          <div key={idx} className="flex-1 flex flex-col items-center h-full justify-end group/bar relative min-w-[20px] max-w-[80px]">
-            {/* The Visual Bar */}
-            <div 
-              className="w-full bg-gradient-to-t from-violet-500/85 to-violet-600 rounded-t-md relative min-h-[4px] transition-all group-hover/bar:brightness-[1.03] shadow-sm cursor-pointer"
-              style={{ height: `${Math.max(computedPercentageHeight, 2)}%` }}
-            >
-              {/* Tooltip on Hover */}
-              <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white font-mono text-[10px] px-2 py-1 rounded shadow-md opacity-0 group-hover/bar:opacity-100 transition duration-150 whitespace-nowrap z-50 pointer-events-none">
-                {rawLabel}: <span className="text-violet-300 font-bold">{rawValue.toLocaleString()}</span>
-              </div>
+        {showDropdown && (
+          <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl border border-slate-200 shadow-lg p-3 flex flex-col gap-3 text-left z-30">
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-slate-400 tracking-wider uppercase">
+                X Axis · Category
+              </label>
+              <select
+                value={xAxis}
+                onChange={(e) => onAxisChange("x", e.target.value)}
+                className="w-full text-xs rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-700 focus:outline-none focus:border-violet-500 focus:bg-white cursor-pointer"
+              >
+                {availableColumns.map((col) => (
+                  <option key={col} value={col}>{col}</option>
+                ))}
+              </select>
             </div>
-            
-            {/* X Axis Column Text Title Anchor Label */}
-            <span 
-              title={rawLabel}
-              className="mt-2 text-[10px] font-medium text-slate-500 text-center truncate w-full block select-none"
-            >
-              {displayLabel}
-            </span>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-slate-400 tracking-wider uppercase">
+                Y Axis · Value
+              </label>
+              <select
+                value={yAxis}
+                onChange={(e) => onAxisChange("y", e.target.value)}
+                className="w-full text-xs rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-700 focus:outline-none focus:border-violet-500 focus:bg-white cursor-pointer"
+              >
+                {availableColumns.map((col) => (
+                  <option key={col} value={col}>{col}</option>
+                ))}
+              </select>
+            </div>
           </div>
-        );
-      })}
+        )}
+      </div>
+
+      {/* Chart area */}
+      <div className="flex-1 flex min-h-0 px-5 py-4 pt-12 gap-3">
+        <div className="flex flex-col justify-between text-right shrink-0 py-1">
+          {gridLines.map((v, i) => (
+            <span key={i} className="text-[10px] font-mono text-slate-400 leading-none">
+              {formatValue(v)}
+            </span>
+          ))}
+        </div>
+
+        <div className="relative flex-1 flex items-end gap-3 justify-around min-w-0">
+          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+            {gridLines.map((_, i) => (
+              <div key={i} className="border-t border-slate-100 w-full" />
+            ))}
+          </div>
+
+          {processedData.map((row, idx) => {
+            const heightPct = (row.value / maxValue) * 100;
+            const displayLabel = row.label.length > 12 ? `${row.label.slice(0, 10)}…` : row.label;
+            const isHovered = hoveredIdx === idx;
+
+            return (
+              <div
+                key={row.label}
+                className="relative flex-1 flex flex-col items-center h-full justify-end min-w-[20px] max-w-[80px]"
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+              >
+                {isHovered && (
+                  <div className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-mono px-2.5 py-1.5 rounded-md shadow-lg whitespace-nowrap z-20 pointer-events-none">
+                    {row.label}: <span className="text-violet-300 font-semibold">{row.value.toLocaleString()}</span>
+                  </div>
+                )}
+
+                <div
+                  className="w-full rounded-t-md relative min-h-[3px] transition-[height] duration-300 ease-out cursor-pointer"
+                  style={{
+                    height: `${Math.max(heightPct, 2)}%`,
+                    background: isHovered
+                      ? "linear-gradient(to top, #7C3AED, #8B5CF6)"
+                      : "linear-gradient(to top, #8B5CF6, #A78BFA)",
+                    boxShadow: isHovered ? "0 4px 12px rgba(124, 58, 237, 0.25)" : "none",
+                  }}
+                />
+
+                <span
+                  title={row.label}
+                  className="mt-2 text-[10px] font-medium text-slate-500 text-center truncate w-full block select-none"
+                >
+                  {displayLabel}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

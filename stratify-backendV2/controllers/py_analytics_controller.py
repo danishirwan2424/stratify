@@ -1,10 +1,13 @@
 from fastapi import APIRouter, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 import pandas as pd
+import logging
+import traceback
 
 from services.py_dataset_service import profile_dataset_with_ml
 from services.py_dashboard_orchestrator import generate_dashboard_layout
 
+logger = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
@@ -14,7 +17,7 @@ def _optimize_data_types(df: pd.DataFrame) -> pd.DataFrame:
     without needing adjustments in the raw spreadsheet file.
     """
     optimized_df = df.copy()
-    
+
     for col in optimized_df.columns:
         # 1. Catch Numeric Categoricals (e.g., Sex: 0/1, ChestPain: 0/1/2/3)
         # If an integer column has a very low number of unique variations (cardinality),
@@ -24,7 +27,7 @@ def _optimize_data_types(df: pd.DataFrame) -> pd.DataFrame:
             # If a column has between 2 and 10 unique values, make it a string label
             if 1 < unique_count <= 10:
                 optimized_df[col] = optimized_df[col].astype(str)
-                
+
         # 2. String Cleanliness fallback
         # Strip trailing white spaces from any native string columns that confuse matchers
         elif pd.api.types.is_object_dtype(optimized_df[col]):
@@ -32,7 +35,7 @@ def _optimize_data_types(df: pd.DataFrame) -> pd.DataFrame:
                 optimized_df[col] = optimized_df[col].str.strip()
             except Exception:
                 pass
-                
+
     return optimized_df
 
 
@@ -57,11 +60,33 @@ async def analyze_and_layout(
     instructions: str = Form(""),
 ):
     try:
+        # Basic guardrails before we touch pandas at all
+        if not file.filename:
+            return JSONResponse(status_code=400, content={"error": "No file was uploaded."})
+
+        filename_lower = file.filename.lower()
+
         # Load raw bytes safely
-        if file.filename.endswith(".csv"):
+        if filename_lower.endswith(".csv"):
             df = pd.read_csv(file.file)
-        else:
+        elif filename_lower.endswith((".xlsx", ".xls")):
             df = pd.read_excel(file.file)
+        else:
+            return JSONResponse(
+                status_code=400,
+                content={"error": f"Unsupported file type: {file.filename}. Please upload .csv or .xlsx."},
+            )
+
+        if df.empty or df.shape[1] == 0:
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "status": "no_chartable_columns",
+                    "profile": {"rows": 0, "columns": 0, "schema": {}},
+                    "widgets": [],
+                    "rows": [],
+                },
+            )
 
         # 🚀 Optimize types seamlessly before sending data to the AI agents
         df = _optimize_data_types(df)
@@ -94,4 +119,6 @@ async def analyze_and_layout(
         )
 
     except Exception as e:
+        # Full traceback goes to the uvicorn terminal; client just gets the message.
+        logger.error("analyze-and-layout failed:\n%s", traceback.format_exc())
         return JSONResponse(status_code=500, content={"error": str(e)})
