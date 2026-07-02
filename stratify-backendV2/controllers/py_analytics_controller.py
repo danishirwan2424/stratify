@@ -95,7 +95,7 @@ async def analyze_and_layout(
 
         # Real axis selection via BarChartAnalyzer / PieChartAnalyzer /
         # LineGraphAnalyzer, instead of grabbing the first two column names.
-        ai_suggested_widgets = generate_dashboard_layout(df, max_widgets=6)
+        ai_suggested_widgets = generate_dashboard_layout(df, objective=objective, max_widgets=6)
 
         if not ai_suggested_widgets:
             return JSONResponse(

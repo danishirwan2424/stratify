@@ -9,7 +9,6 @@ layout DashboardCanvas.tsx expects:
 """
 
 from __future__ import annotations
-
 import pandas as pd
 
 from services.py_column_profiler import profile_dataframe
@@ -20,7 +19,6 @@ from services.py_chart_analyzers import (
     ChartCandidate,
 )
 
-# 🕒 STANDBY MODE: Pie and Line analyzers remain fully loaded in the background
 _ANALYZERS = [BarChartAnalyzer(), PieChartAnalyzer(), LineGraphAnalyzer()]
 
 # Grid packing constants -- match gridSpacing = 24 in DashboardCanvas.tsx
@@ -38,88 +36,125 @@ def _rank_and_dedupe(candidates: list[ChartCandidate], max_widgets: int) -> list
         if key not in best_by_pair or c.score > best_by_pair[key].score:
             best_by_pair[key] = c
 
-    ranked = sorted(best_by_pair.values(), key=lambda c: c.score, reverse=True)
-    return ranked[:max_widgets]
+    return sorted(best_by_pair.values(), key=lambda c: c.score, reverse=True)[:max_widgets]
 
 
-def _pack_layout(candidates: list[ChartCandidate]) -> list[dict]:
+def _pack_layout(candidates: list[dict]) -> list[dict]:
+    """Packs widget specifications into grid coordinates sequentially."""
     widgets_per_row = max(_GRID_COLUMNS // (_WIDGET_W + _GUTTER), 1)
-    widgets: list[dict] = []
+    packed_widgets: list[dict] = []
 
-    for idx, c in enumerate(candidates):
+    for idx, widget_config in enumerate(candidates):
         row = idx // widgets_per_row
         col = idx % widgets_per_row
         x = _MARGIN + col * (_WIDGET_W + _GUTTER)
         y = _MARGIN + row * (_WIDGET_H + _GUTTER)
 
-        widgets.append(
-            {
-                "id": f"w-{idx + 1}",
-                "type": c.chart_type,
-                "title": c.title,
-                "xAxis": c.x,
-                "yAxis": c.y,
-                "position": {"x": x, "y": y, "w": _WIDGET_W, "h": _WIDGET_H},
-            }
-        )
-    return widgets
+        widget_config["id"] = f"w-{idx + 1}"
+        widget_config["position"] = {"x": x, "y": y, "w": _WIDGET_W, "h": _WIDGET_H}
+        packed_widgets.append(widget_config)
+        
+    return packed_widgets
 
 
-def generate_dashboard_layout(df: pd.DataFrame, max_widgets: int = 6) -> list[dict]:
+def generate_dashboard_layout(df: pd.DataFrame, objective: str = "analytical", max_widgets: int = 6) -> list[dict]:
     if df is None or df.empty:
         return []
 
     profiles = profile_dataframe(df)
 
+    # 1. Gather natural candidates found by analysis models
     all_candidates: list[ChartCandidate] = []
     for analyzer in _ANALYZERS:
         all_candidates.extend(analyzer.analyze(df, profiles))
 
     winners = _rank_and_dedupe(all_candidates, max_widgets)
 
-    # 🛠️ BAR CHART EXCLUSIVE FILTER
-    # Keep only bar charts to respect standby settings
-    winners = [c for c in winners if c.chart_type == "bar"]
+    # 2. Build our explicit rule decision layer mapping based on selected lens
+    final_widgets: list[dict] = []
 
-    # 🚨 EMERGENCY FALLBACK LAYER
-    # Safely handle both object attribute schemas and raw dictionary schema outputs
-    if not winners:
-        raw_columns = {}
-        if isinstance(profiles, dict) and "columns" in profiles:
-            raw_columns = profiles["columns"]
-        elif hasattr(profiles, "columns") and profiles.columns:
-            raw_columns = profiles.columns
-            if isinstance(raw_columns, bytes) or not hasattr(raw_columns, "items"):
-                raw_columns = {}
-
-        # Parse column structures securely
-        if raw_columns:
-            categorical_cols = [col for col, meta in raw_columns.items() if str(meta.get("data_type", "")).lower() in ["string", "category", "object"]]
-            numeric_cols = [col for col, meta in raw_columns.items() if str(meta.get("data_type", "")).lower() in ["integer", "float", "numeric"]]
-        else:
-            # Absolute fallback: Extract directly from the DataFrame structure itself if profiles matchers failed
-            categorical_cols = list(df.select_dtypes(include=["object", "category"]).columns)
-            numeric_cols = list(df.select_dtypes(include=["number"]).columns)
-
-        # Fallback to absolute sequential indexes if subsets remain completely empty
-        if not categorical_cols and not df.empty:
-            categorical_cols = list(df.columns)
-        if not numeric_cols and not df.empty:
-            numeric_cols = list(df.columns)
-
-        if categorical_cols and numeric_cols:
-            fallback_x = categorical_cols[0]
-            fallback_y = numeric_cols[-1] if numeric_cols[-1] != fallback_x else numeric_cols[0]
+    if objective == "analytical":
+        # Strategy: Focus on advanced distributions and continuous trends
+        # Bar chart filter fallback layer rules
+        bar_winners = [c for c in winners if c.chart_type == "bar"]
+        for c in bar_winners[:3]:
+            final_widgets.append({
+                "type": "bar",
+                "title": f"Analytical View: {c.title}",
+                "xAxis": c.x,
+                "yAxis": c.y
+            })
             
-            clean_title = f"{str(fallback_y).replace('_', ' ').title()} by {str(fallback_x).replace('_', ' ').title()}"
-            
-            fallback_candidate = ChartCandidate(
-                chart_type="bar",
-                title=clean_title,
-                x=fallback_x,
-                y=fallback_y,
-                score=50.0
-            )
-            winners = [fallback_candidate]
+        # 🚧 Future Implementation Slots: Scatter Plots & Histograms
+        # These will display as empty slots or alternate views until frontend charts are built
+        if len(bar_winners) > 0:
+            final_widgets.append({
+                "type": "histogram",
+                "title": "Data Distribution Histogram (Placeholder)",
+                "xAxis": bar_winners[0].x,
+                "yAxis": bar_winners[0].y
+            })
 
-    return _pack_layout(winners)
+    elif objective == "strategic":
+        # Strategy: High-level overview executive summaries and indicators
+        # Add primary bar chart overview to layout first
+        bar_winners = [c for c in winners if c.chart_type == "bar"]
+        if bar_winners:
+            final_widgets.append({
+                "type": "bar",
+                "title": f"Macro Executive Trend: {bar_winners[0].title}",
+                "xAxis": bar_winners[0].x,
+                "yAxis": bar_winners[0].y
+            })
+
+        # 🚧 Future Implementation Slots: KPI scorecards, summaries and gauge charts
+        final_widgets.append({
+            "type": "kpi_card",
+            "title": "Corporate Key Performance indicators (Placeholder)",
+            "xAxis": "",
+            "yAxis": ""
+        })
+        final_widgets.append({
+            "type": "ai_summary",
+            "title": "Executive AI Summary Narrative Insights (Placeholder)",
+            "xAxis": "",
+            "yAxis": ""
+        })
+
+    elif objective == "tactical":
+        # Strategy: Cross-sectional comparisons, performance leaderboards
+        bar_winners = [c for c in winners if c.chart_type == "bar"]
+        for idx, c in enumerate(bar_winners[:4]):
+            final_widgets.append({
+                "type": "bar",
+                "title": f"Segment Performance: {c.title}",
+                "xAxis": c.x,
+                "yAxis": c.y
+            })
+
+        # 🚧 Future Implementation Slots: Leaderboards, Stacked Columns
+        if bar_winners:
+            final_widgets.append({
+                "type": "leaderboard",
+                "title": f"Top Performing Rankings by {bar_winners[0].x} (Placeholder)",
+                "xAxis": bar_winners[0].x,
+                "yAxis": bar_winners[0].y
+            })
+
+    # 3. EMERGENCY ACCIDENT FALLBACK
+    # If standard matching maps generated nothing, guarantee at least one layout widget renders
+    if not final_widgets:
+        fallback_cols = list(df.columns)
+        if len(fallback_cols) >= 2:
+            final_widgets.append({
+                "type": "bar",
+                "title": f"Overview Analysis: {fallback_cols[1]} by {fallback_cols[0]}",
+                "xAxis": fallback_cols[0],
+                "yAxis": fallback_cols[1]
+            })
+
+    # 4. Filter out placeholder types for now to ensure your canvas doesn't crash 
+    # until you complete building the remaining frontend components!
+    completed_widgets = [w for w in final_widgets if w["type"] == "bar"]
+
+    return _pack_layout(completed_widgets)
