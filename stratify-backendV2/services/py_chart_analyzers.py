@@ -1,5 +1,5 @@
 """
-chart_analyzers.py
+py_chart_analyzers.py
 
 Three dedicated analyzers, each responsible for deciding whether ITS chart
 type is a good fit for a given (x, y) column pair, and how strong a fit it

@@ -7,6 +7,8 @@ import CanvasToolsSidebar from "./CanvasToolsSidebar";
 import CanvasAICopilot from "./CanvasAICopilot";
 
 import BarChartRender from "./ChartRender/BarChartRender";
+import PieChartRender from "./ChartRender/PieChartRender";
+import LineChartRender from "./ChartRender/LineChartRender";
 
 interface WidgetConfig {
   id: string;
@@ -22,8 +24,6 @@ const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 2;
 const ZOOM_STEP = 0.1;
 
-// Minimum/maximum widget footprint, in grid units, so a widget can't be
-// dragged smaller than its content can render or larger than is useful.
 const MIN_WIDGET_W = 14;
 const MIN_WIDGET_H = 10;
 const MAX_WIDGET_W = 60;
@@ -35,10 +35,6 @@ function toTitleCase(str: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-// Recomputes the display title live from the widget's current axis
-// selection, so it stays in sync when the user picks new axes in
-// BarChartRender's Configure panel instead of showing the stale
-// AI-generated title forever.
 function getWidgetTitle(widget: WidgetConfig): string {
   if (!widget.xAxis || !widget.yAxis) return widget.title;
   return `${toTitleCase(widget.yAxis)} by ${toTitleCase(widget.xAxis)}`;
@@ -68,13 +64,20 @@ export default function DashboardCanvas() {
   const objective = searchParams.get("objective") || "insights";
   const instructions = searchParams.get("instructions") || "";
 
+  // --- All useState declarations first, so nothing below derives from
+  // a variable before it exists (temporal dead zone) ---
   const [widgets, setWidgets] = useState<WidgetConfig[]>([]);
   const [datasetRows, setDatasetRows] = useState<Record<string, any>[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
+  const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+
+  // --- Derived values, now safely after their sources are declared ---
+  const selectedWidget = widgets.find((w) => w.id === selectedWidgetId) ?? null;
+  const availableColumns = datasetRows.length > 0 ? Object.keys(datasetRows[0]) : [];
+
   const viewportRef = useRef<HTMLDivElement>(null);
 
   const dragState = useRef<{
@@ -85,7 +88,6 @@ export default function DashboardCanvas() {
     startPosY: number;
   } | null>(null);
 
-  // NEW: resize tracking, mirrors dragState but adjusts w/h instead of x/y
   const resizeState = useRef<{
     id: string;
     startClientX: number;
@@ -174,10 +176,6 @@ export default function DashboardCanvas() {
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // NEW: native wheel listener with { passive: false } — JSX onWheel can be
-  // silently downgraded to a passive listener by the browser, which makes
-  // e.preventDefault() a no-op and lets the page scroll instead of zooming.
-  // Attaching manually guarantees preventDefault actually blocks page scroll.
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
@@ -192,17 +190,21 @@ export default function DashboardCanvas() {
     return () => viewport.removeEventListener("wheel", onWheel);
   }, []);
 
-  // ---------- Widget drag handling ----------
-  const handleAxisChange = useCallback((widgetId: string, axis: "x" | "y", value: string) => {
+  // ---------- Axis configuration (driven by sidebar selection) ----------
+
+  const handleAxisChange = useCallback((axis: "x" | "y", value: string) => {
+    if (!selectedWidgetId) return;
     setWidgets((prev) =>
       prev.map((w) =>
-        w.id === widgetId
+        w.id === selectedWidgetId
           ? { ...w, xAxis: axis === "x" ? value : w.xAxis, yAxis: axis === "y" ? value : w.yAxis }
           : w
       )
     );
-  }, []);
-  
+  }, [selectedWidgetId]);
+
+  // ---------- Widget drag handling ----------
+
   const handleWidgetPointerDown = useCallback(
     (e: React.PointerEvent, widget: WidgetConfig) => {
       const target = e.target as HTMLElement;
@@ -222,7 +224,6 @@ export default function DashboardCanvas() {
     []
   );
 
-  // NEW: starts a resize drag from the widget's bottom-right handle
   const handleWidgetResizeStart = useCallback(
     (e: React.PointerEvent, widget: WidgetConfig) => {
       e.preventDefault();
@@ -310,7 +311,12 @@ export default function DashboardCanvas() {
 
       <div className="flex flex-1 overflow-hidden">
 
-        <CanvasToolsSidebar projectId={projectId} />
+        <CanvasToolsSidebar
+          projectId={projectId}
+          selectedWidget={selectedWidget}
+          availableColumns={availableColumns}
+          onAxisChange={handleAxisChange}
+        />
 
         <div className="flex-1 overflow-hidden flex flex-col min-w-0 relative">
 
@@ -387,7 +393,10 @@ export default function DashboardCanvas() {
                       key={widget.id}
                       onPointerMove={handleWidgetPointerMove}
                       onPointerUp={handleWidgetPointerUp}
-                      className="absolute bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col overflow-hidden hover:border-slate-300 hover:shadow-md transition group"
+                      onClick={() => setSelectedWidgetId(widget.id)}
+                      className={`absolute bg-white rounded-2xl border shadow-sm flex flex-col overflow-hidden hover:border-slate-300 hover:shadow-md transition group ${
+                        selectedWidgetId === widget.id ? "border-violet-400 ring-2 ring-violet-100" : "border-slate-200/90"
+                      }`}
                       style={{
                         left: widget.position.x * GRID_SPACING,
                         top: widget.position.y * GRID_SPACING,
@@ -423,26 +432,28 @@ export default function DashboardCanvas() {
                                 datasetRows={datasetRows}
                                 xAxis={widget.xAxis}
                                 yAxis={widget.yAxis}
-                                onAxisChange={(axis, value) => handleAxisChange(widget.id, axis, value)}
                               />
                             )}
 
                             {widget.type === "line" && (
-                              <div className="p-4 text-xs text-slate-400 text-center font-mono">
-                                Line chart render placeholder
-                              </div>
+                              <LineChartRender
+                                datasetRows={datasetRows}
+                                xAxis={widget.xAxis}
+                                yAxis={widget.yAxis}
+                              />
                             )}
 
                             {widget.type === "pie" && (
-                              <div className="p-4 text-xs text-slate-400 text-center font-mono">
-                                Pie chart render placeholder
-                              </div>
+                              <PieChartRender
+                                datasetRows={datasetRows}
+                                xAxis={widget.xAxis}
+                                yAxis={widget.yAxis}
+                              />
                             )}
                           </>
                         )}
                       </div>
 
-                      {/* NEW: resize handle, owns the widget's grid w/h directly */}
                       <div
                         data-no-drag
                         onPointerDown={(e) => handleWidgetResizeStart(e, widget)}

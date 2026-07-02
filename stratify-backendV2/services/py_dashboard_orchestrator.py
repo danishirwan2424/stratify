@@ -132,6 +132,15 @@ def generate_dashboard_layout(df: pd.DataFrame, objective: str = "analytical", m
                 "yAxis": c.y
             })
 
+        pie_winners = [c for c in winners if c.chart_type == "pie"]
+        if pie_winners:
+            final_widgets.append({
+                "type": "pie",
+                "title": f"Group Share Breakdown: {pie_winners[0].title}",
+                "xAxis": pie_winners[0].x,
+                "yAxis": pie_winners[0].y
+            })
+
         # 🚧 Future Implementation Slots: Leaderboards, Stacked Columns
         if bar_winners:
             final_widgets.append({
@@ -155,6 +164,6 @@ def generate_dashboard_layout(df: pd.DataFrame, objective: str = "analytical", m
 
     # 4. Filter out placeholder types for now to ensure your canvas doesn't crash 
     # until you complete building the remaining frontend components!
-    completed_widgets = [w for w in final_widgets if w["type"] == "bar"]
+    completed_widgets = [w for w in final_widgets if w["type"] in ["bar", "pie"]]
 
     return _pack_layout(completed_widgets)
