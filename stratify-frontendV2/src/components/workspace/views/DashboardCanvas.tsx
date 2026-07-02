@@ -361,6 +361,7 @@ export default function DashboardCanvas() {
           <div
             ref={viewportRef}
             className="flex-1 w-full h-full relative overflow-auto p-4"
+            onClick={() => setSelectedWidgetId(null)}
             style={{
               backgroundImage: `
                 linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
@@ -393,7 +394,7 @@ export default function DashboardCanvas() {
                       key={widget.id}
                       onPointerMove={handleWidgetPointerMove}
                       onPointerUp={handleWidgetPointerUp}
-                      onClick={() => setSelectedWidgetId(widget.id)}
+                      onClick={(e) => {e.stopPropagation();setSelectedWidgetId(widget.id);}}
                       className={`absolute bg-white rounded-2xl border shadow-sm flex flex-col overflow-hidden hover:border-slate-300 hover:shadow-md transition group ${
                         selectedWidgetId === widget.id ? "border-violet-400 ring-2 ring-violet-100" : "border-slate-200/90"
                       }`}

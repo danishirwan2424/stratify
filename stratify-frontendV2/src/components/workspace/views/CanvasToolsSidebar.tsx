@@ -1,4 +1,5 @@
-import { LayoutGrid, Layers, Settings, BarChart3, LineChart, PieChart, SlidersHorizontal } from "lucide-react";
+import { BarChart3, LineChart, PieChart, SlidersHorizontal } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 interface WidgetConfig {
   id: string;
@@ -22,6 +23,17 @@ export default function CanvasToolsSidebar({
   availableColumns,
   onAxisChange,
 }: CanvasToolsSidebarProps) {
+  
+  const isLocked = !selectedWidget;
+  const lockedMessage = isLocked ? (
+    <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+      <AlertCircle size={14} className="text-red-500" />
+      <span className="text-xs font-medium text-red-600">
+        Select Chart to Config
+      </span>
+    </div>
+  ) : null;
+
   return (
     <div className="w-64 bg-white border-r border-gray-200 flex flex-col justify-between shrink-0 select-none">
       <div className="p-5 space-y-6 overflow-y-auto">
@@ -32,65 +44,77 @@ export default function CanvasToolsSidebar({
           </h2>
         </div>
 
-        {/* 🛠️ DYNAMIC CONFIGURATION AXIS PANELS (MATCHING THE UPLOADED DESIGN IMAGE) */}
+        {/* 🛠️ CONTROLLING THE AXIS TUNING PANEL STATE */}
         <div>
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-3 flex items-center gap-1.5">
-            <SlidersHorizontal size={13} className="text-gray-400" />
+          <span className={`text-xs font-bold uppercase tracking-wider block mb-3 flex items-center gap-1.5 transition-colors duration-200 ${
+            isLocked ? "text-gray-300" : "text-gray-400"
+          }`}>
+            <SlidersHorizontal size={13} />
             <span>Axis Tuning Panel</span>
           </span>
 
-          {selectedWidget ? (
-            <div className="bg-slate-50/60 rounded-xl border border-slate-100 p-3.5 space-y-4">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2 mb-1">
-                {selectedWidget.type === "bar" && <BarChart3 size={16} className="text-violet-500" />}
-                {selectedWidget.type === "line" && <LineChart size={16} className="text-blue-500" />}
-                {selectedWidget.type === "pie" && <PieChart size={16} className="text-emerald-500" />}
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                  {selectedWidget.type} Chart Config
-                </span>
-              </div>
-
-              {/* X Axis Mapping Setup Controller */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
-                  X Axis (Categorical Dimension)
-                </label>
-                <select
-                  value={selectedWidget.xAxis}
-                  onChange={(e) => onAxisChange("x", e.target.value)}
-                  className="w-full text-xs rounded-lg border border-slate-200 bg-white p-2 text-slate-700 font-medium focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20 shadow-xs cursor-pointer"
-                >
-                  {availableColumns.map((col) => (
-                    <option key={col} value={col}>
-                      {col}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Y Axis Mapping Setup Controller */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">
-                  Y Axis (Value Metric)
-                </label>
-                <select
-                  value={selectedWidget.yAxis}
-                  onChange={(e) => onAxisChange("y", e.target.value)}
-                  className="w-full text-xs rounded-lg border border-slate-200 bg-white p-2 text-slate-700 font-medium focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/20 shadow-xs cursor-pointer"
-                >
-                  {availableColumns.map((col) => (
-                    <option key={col} value={col}>
-                      {col}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <div 
+            className={`rounded-xl border p-3.5 space-y-4 transition-all duration-300 ${
+              isLocked 
+                ? "bg-gray-50/50 border-gray-200 opacity-40 pointer-events-none cursor-not-allowed select-none" 
+                : "bg-slate-50/60 border-slate-100 opacity-100 pointer-events-auto"
+            }`}
+          >
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-2 mb-1">
+              {selectedWidget?.type === "bar" && <BarChart3 size={16} className="text-violet-500" />}
+              {selectedWidget?.type === "line" && <LineChart size={16} className="text-blue-500" />}
+              {selectedWidget?.type === "pie" && <PieChart size={16} className="text-emerald-500" />}
+              <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                {isLocked ? "Select chart to configure" : `${selectedWidget.type} Chart Config`}
+              </span>
             </div>
-          ) : (
-            <div className="border border-dashed border-slate-200 rounded-xl p-4 text-center text-xs text-slate-400 bg-slate-50/30">
-              Click a widget inside the canvas window grid to unlock custom data dimensions mapping adjustments.
+
+            {/* X Axis Setup Controller */}
+            <div className="space-y-1.5">
+              <label className={`text-[10px] font-extrabold uppercase tracking-wider block transition-colors ${
+                isLocked ? "text-gray-300" : "text-slate-400"
+              }`}>
+                X Axis (Categorical Dimension)
+              </label>
+              <select
+                disabled={isLocked}
+                value={selectedWidget?.xAxis || ""}
+                onChange={(e) => onAxisChange("x", e.target.value)}
+                className="w-full text-xs rounded-lg border border-slate-200 bg-white p-2 text-slate-700 font-medium focus:outline-none focus:border-violet-500 shadow-xs cursor-pointer disabled:bg-gray-100/50 disabled:text-gray-400"
+              >
+                {isLocked ? (
+                  <option value="">Select chart to configure</option>
+                ) : (
+                  availableColumns.map((col) => (
+                    <option key={col} value={col}>{col}</option>
+                  ))
+                )}
+              </select>
             </div>
-          )}
+
+            {/* Y Axis Setup Controller */}
+            <div className="space-y-1.5">
+              <label className={`text-[10px] font-extrabold uppercase tracking-wider block transition-colors ${
+                isLocked ? "text-gray-300" : "text-slate-400"
+              }`}>
+                Y Axis (Value Metric)
+              </label>
+              <select
+                disabled={isLocked}
+                value={selectedWidget?.yAxis || ""}
+                onChange={(e) => onAxisChange("y", e.target.value)}
+                className="w-full text-xs rounded-lg border border-slate-200 bg-white p-2 text-slate-700 font-medium focus:outline-none focus:border-violet-500 shadow-xs cursor-pointer disabled:bg-gray-100/50 disabled:text-gray-400"
+              >
+                {isLocked ? (
+                  <option value="">Select chart to configure</option>
+                ) : (
+                  availableColumns.map((col) => (
+                    <option key={col} value={col}>{col}</option>
+                  ))
+                )}
+              </select>
+            </div>
+          </div>
         </div>
 
         {/* Universal Toolbox Grid Options Layout */}
