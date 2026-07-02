@@ -1,5 +1,4 @@
-import { BarChart3, LineChart, PieChart, SlidersHorizontal } from "lucide-react";
-import { AlertCircle } from "lucide-react";
+import { BarChart3, LineChart, PieChart, SlidersHorizontal, LayoutGrid, Folder, ShieldCheck, Lock } from "lucide-react";
 
 interface WidgetConfig {
   id: string;
@@ -27,65 +26,74 @@ export default function CanvasToolsSidebar({
 }: CanvasToolsSidebarProps) {
   
   const isLocked = !selectedWidget;
-  const lockedMessage = isLocked ? (
-    <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
-      <AlertCircle size={14} className="text-red-500" />
-      <span className="text-xs font-medium text-red-600">
-        Select Chart to Config
-      </span>
-    </div>
-  ) : null;
 
   return (
-    <div className="w-64 bg-white border-r border-gray-200 flex flex-col justify-between shrink-0 select-none">
-      <div className="p-5 space-y-6 overflow-y-auto">
-        <div>
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Project Scope</span>
-          <h2 className="text-sm font-semibold text-gray-800 mt-1 truncate bg-gray-50 px-2 py-1.5 rounded-lg border border-gray-100">
-            Project #{projectId}
-          </h2>
+    <div className="w-64 bg-white border-r border-slate-200/80 flex flex-col justify-between shrink-0 h-full select-none font-sans antialiased">
+      
+      {/* 🧾 INTERNAL WRAPPER SCROLLBODY CONTAINING SECTIONS */}
+      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto custom-scrollbar">
+        
+        {/* SECTION 1: CONTEXT SCOPE METADATA HEADER */}
+        <div className="p-5 space-y-2.5 bg-slate-50/30">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <Folder size={12} className="text-slate-400" />
+            <span>Workspace Context</span>
+          </div>
+          <div className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200/60 shadow-xs">
+            <span className="text-xs font-semibold text-slate-700 truncate max-w-[130px]">
+              Project ID Matrix
+            </span>
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/40">
+              #{projectId || "N/A"}
+            </span>
+          </div>
         </div>
 
-        {/* 🛠️ CONTROLLING THE AXIS TUNING PANEL STATE */}
-        <div>
-          <span className={`text-xs font-bold uppercase tracking-wider block mb-3 flex items-center gap-1.5 transition-colors duration-200 ${
-            isLocked ? "text-gray-300" : "text-gray-400"
-          }`}>
-            <SlidersHorizontal size={13} />
-            <span>Axis Tuning Panel</span>
-          </span>
-
-          <div 
-            className={`rounded-xl border p-3.5 space-y-4 transition-all duration-300 ${
+        {/* SECTION 2: AXIS TUNING SYSTEM (DYNAMIC COMPONENT MAPPING CONTROL) */}
+        <div className="p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <SlidersHorizontal size={12} className={isLocked ? "text-slate-300" : "text-violet-500"} />
+              <span>Axis Mapping Engine</span>
+            </div>
+            
+            {/* Elegant Status Badge Badge replacing red validation banners */}
+            <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-medium tracking-wide transition-all ${
               isLocked 
-                ? "bg-gray-50/50 border-gray-200 opacity-40 pointer-events-none cursor-not-allowed select-none" 
-                : "bg-slate-50/60 border-slate-100 opacity-100 pointer-events-auto"
-            }`}
-          >
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2 mb-1">
-              {selectedWidget?.type === "bar" && <BarChart3 size={16} className="text-violet-500" />}
-              {selectedWidget?.type === "line" && <LineChart size={16} className="text-blue-500" />}
-              {selectedWidget?.type === "pie" && <PieChart size={16} className="text-emerald-500" />}
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                {isLocked ? "Select chart to configure" : `${selectedWidget.type} Chart Config`}
+                ? "bg-slate-100 text-slate-400 border border-slate-200/30" 
+                : "bg-emerald-50 text-emerald-700 border border-emerald-100"
+            }`}>
+              {isLocked ? <Lock size={10} /> : <ShieldCheck size={10} />}
+              <span>{isLocked ? "Locked" : "Active"}</span>
+            </div>
+          </div>
+
+          {/* Core Configuration Panel Body Matrix */}
+          <div className={`space-y-4 transition-all duration-300 ${isLocked ? "opacity-45 pointer-events-none" : "opacity-100"}`}>
+            
+            {/* Segment Subtitle Block */}
+            <div className="bg-slate-50 border border-slate-100 px-3 py-2.5 rounded-xl flex items-center gap-2">
+              {!isLocked && selectedWidget.type === "bar" && <BarChart3 size={15} className="text-violet-500" />}
+              {!isLocked && selectedWidget.type === "line" && <LineChart size={15} className="text-blue-500" />}
+              {!isLocked && selectedWidget.type === "pie" && <PieChart size={15} className="text-emerald-500" />}
+              <span className="text-xs font-bold text-slate-700">
+                {isLocked ? "Select Chart to Configure" : `${selectedWidget.type.toUpperCase()} Schema Blueprint`}
               </span>
             </div>
 
-            {/* X Axis Setup Controller */}
+            {/* X-Axis Setup Dropdown */}
             <div className="space-y-1.5">
-              <label className={`text-[10px] font-extrabold uppercase tracking-wider block transition-colors ${
-                isLocked ? "text-gray-300" : "text-slate-400"
-              }`}>
-                X Axis (Categorical Dimension)
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                X Axis (Categorical Field)
               </label>
               <select
                 disabled={isLocked}
                 value={selectedWidget?.xAxis || ""}
                 onChange={(e) => onAxisChange("x", e.target.value)}
-                className="w-full text-xs rounded-lg border border-slate-200 bg-white p-2 text-slate-700 font-medium focus:outline-none focus:border-violet-500 shadow-xs cursor-pointer disabled:bg-gray-100/50 disabled:text-gray-400"
+                className="w-full text-xs rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 font-medium transition-all focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/10 shadow-xs cursor-pointer disabled:bg-slate-50/50 disabled:text-slate-400 disabled:border-slate-200/60 disabled:cursor-not-allowed"
               >
                 {isLocked ? (
-                  <option value="">Select chart to configure</option>
+                  <option value="">Awaiting active component asset selection...</option>
                 ) : (
                   availableColumns.map((col) => (
                     <option key={col} value={col}>{col}</option>
@@ -94,21 +102,19 @@ export default function CanvasToolsSidebar({
               </select>
             </div>
 
-            {/* Y Axis Setup Controller */}
+            {/* Y-Axis Setup Dropdown */}
             <div className="space-y-1.5">
-              <label className={`text-[10px] font-extrabold uppercase tracking-wider block transition-colors ${
-                isLocked ? "text-gray-300" : "text-slate-400"
-              }`}>
-                Y Axis (Value Metric)
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                Y Axis (Numerical Value)
               </label>
               <select
                 disabled={isLocked}
                 value={selectedWidget?.yAxis || ""}
                 onChange={(e) => onAxisChange("y", e.target.value)}
-                className="w-full text-xs rounded-lg border border-slate-200 bg-white p-2 text-slate-700 font-medium focus:outline-none focus:border-violet-500 shadow-xs cursor-pointer disabled:bg-gray-100/50 disabled:text-gray-400"
+                className="w-full text-xs rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 font-medium transition-all focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/10 shadow-xs cursor-pointer disabled:bg-slate-50/50 disabled:text-slate-400 disabled:border-slate-200/60 disabled:cursor-not-allowed"
               >
                 {isLocked ? (
-                  <option value="">Select chart to configure</option>
+                  <option value="">Awaiting active component asset selection...</option>
                 ) : (
                   availableColumns.map((col) => (
                     <option key={col} value={col}>{col}</option>
@@ -119,41 +125,66 @@ export default function CanvasToolsSidebar({
           </div>
         </div>
 
-        {/* Universal Toolbox Grid Options Layout — click a tile to drop a new chart onto the canvas */}
-        <div>
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Chart Toolbox</span>
-          <div className="grid grid-cols-2 gap-2 text-xs font-medium text-gray-600">
+        {/* SECTION 3: COMPONENT STRUCTURAL TOOLBOX INSIGHT GENERATORS */}
+        <div className="p-5 space-y-3.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <LayoutGrid size={12} className="text-slate-400" />
+            <span>Chart Component Toolkit</span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 text-xs font-semibold text-slate-700">
+            {/* Bar Card Element */}
             <button
               type="button"
               onClick={() => onInsertWidget("bar")}
-              className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition"
+              className="w-full border border-slate-200/70 bg-white hover:bg-slate-50/50 rounded-xl p-3 flex items-center justify-between hover:-translate-y-0.5 shadow-xs hover:shadow-xs transition-all duration-200 cursor-pointer group"
             >
-              <BarChart3 size={20} className="text-violet-600" />
-              <span>Bar Chart</span>
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-violet-50 text-violet-600 transition group-hover:bg-violet-100/70">
+                  <BarChart3 size={16} />
+                </div>
+                <span>Discrete Column Bar</span>
+              </div>
+              <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity">Add +</span>
             </button>
+
+            {/* Line Card Element */}
             <button
               type="button"
               onClick={() => onInsertWidget("line")}
-              className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition"
+              className="w-full border border-slate-200/70 bg-white hover:bg-slate-50/50 rounded-xl p-3 flex items-center justify-between hover:-translate-y-0.5 shadow-xs hover:shadow-xs transition-all duration-200 cursor-pointer group"
             >
-              <LineChart size={20} className="text-blue-600" />
-              <span>Line Graph</span>
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-blue-50 text-blue-600 transition group-hover:bg-blue-100/70">
+                  <LineChart size={16} />
+                </div>
+                <span>Sequential Trend Line</span>
+              </div>
+              <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity">Add +</span>
             </button>
+
+            {/* Pie Card Element */}
             <button
               type="button"
               onClick={() => onInsertWidget("pie")}
-              className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition"
+              className="w-full border border-slate-200/70 bg-white hover:bg-slate-50/50 rounded-xl p-3 flex items-center justify-between hover:-translate-y-0.5 shadow-xs hover:shadow-xs transition-all duration-200 cursor-pointer group"
             >
-              <PieChart size={20} className="text-emerald-600" />
-              <span>Pie Chart</span>
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 transition group-hover:bg-emerald-100/70">
+                  <PieChart size={16} />
+                </div>
+                <span>Composition Share Pie</span>
+              </div>
+              <span className="text-[10px] text-slate-400 font-mono opacity-0 group-hover:opacity-100 transition-opacity">Add +</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="p-4 bg-gray-50 border-t">
-        <button className="w-full bg-gray-900 hover:bg-gray-800 text-white rounded-xl py-2.5 text-xs font-medium transition shadow-xs">
-          Export Insights Report
+      {/* 🏁 BOTTOM EXECUTIVE FOOTER BRAND CTA BUTTON BLOCK */}
+      <div className="p-4 bg-slate-50/60 border-t border-slate-200/80">
+        <button className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-xl py-2.5 text-xs font-bold transition shadow-sm hover:shadow-md cursor-pointer active:scale-[0.98]">
+          Export Analytical Report
         </button>
       </div>
     </div>
