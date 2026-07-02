@@ -1,6 +1,6 @@
 import { useParams, useSearchParams, useLocation } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { BarChart3, LineChart, PieChart, Info, AlertCircle, ZoomIn, ZoomOut, Maximize } from "lucide-react";
+import { BarChart3, LineChart, PieChart, Info, AlertCircle, ZoomIn, ZoomOut, Maximize, X } from "lucide-react";
 
 import CanvasTopBar from "./CanvasTopBar";
 import CanvasToolsSidebar from "./CanvasToolsSidebar";
@@ -203,6 +203,42 @@ export default function DashboardCanvas() {
     );
   }, [selectedWidgetId]);
 
+  // ---------- Widget insertion (driven by sidebar Chart Toolbox) ----------
+
+  const handleInsertWidget = useCallback((type: "bar" | "line" | "pie") => {
+    const typeLabel = type === "bar" ? "Bar Chart" : type === "line" ? "Line Graph" : "Pie Chart";
+    const newId = `widget-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    setWidgets((prev) => {
+      const idx = prev.length;
+      const defaultXAxis = availableColumns[0] ?? "";
+      const defaultYAxis = availableColumns[1] ?? availableColumns[0] ?? "";
+
+      const newWidget: WidgetConfig = {
+        id: newId,
+        type,
+        title: `New ${typeLabel}`,
+        xAxis: defaultXAxis,
+        yAxis: defaultYAxis,
+        position: {
+          x: 2 + (idx % 2) * 17,
+          y: 2 + Math.floor(idx / 2) * 13,
+          w: 15,
+          h: 11
+        }
+      };
+
+      return [...prev, newWidget];
+    });
+
+    setSelectedWidgetId(newId);
+  }, [availableColumns]);
+
+  const handleRemoveWidget = useCallback((widgetId: string) => {
+    setWidgets((prev) => prev.filter((w) => w.id !== widgetId));
+    setSelectedWidgetId((prevSelected) => (prevSelected === widgetId ? null : prevSelected));
+  }, []);
+
   // ---------- Widget drag handling ----------
 
   const handleWidgetPointerDown = useCallback(
@@ -316,6 +352,7 @@ export default function DashboardCanvas() {
           selectedWidget={selectedWidget}
           availableColumns={availableColumns}
           onAxisChange={handleAxisChange}
+          onInsertWidget={handleInsertWidget}
         />
 
         <div className="flex-1 overflow-hidden flex flex-col min-w-0 relative">
@@ -417,7 +454,21 @@ export default function DashboardCanvas() {
                             {getWidgetTitle(widget)}
                           </span>
                         </div>
-                        <Info data-no-drag size={13} className="text-slate-300 hover:text-slate-500 cursor-pointer" />
+                        <div className="flex items-center gap-1.5">
+                          <Info data-no-drag size={13} className="text-slate-300 hover:text-slate-500 cursor-pointer" />
+                          <button
+                            type="button"
+                            data-no-drag
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveWidget(widget.id);
+                            }}
+                            title="Remove chart"
+                            className="p-0.5 rounded-md text-slate-300 hover:text-red-500 hover:bg-red-50 transition"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="flex-1 min-h-0 w-full relative bg-white">

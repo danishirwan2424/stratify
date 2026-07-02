@@ -15,6 +15,7 @@ interface CanvasToolsSidebarProps {
   selectedWidget: WidgetConfig | null;
   availableColumns: string[];
   onAxisChange: (axis: "x" | "y", value: string) => void;
+  onInsertWidget: (type: "bar" | "line" | "pie") => void;
 }
 
 export default function CanvasToolsSidebar({
@@ -22,6 +23,7 @@ export default function CanvasToolsSidebar({
   selectedWidget,
   availableColumns,
   onAxisChange,
+  onInsertWidget,
 }: CanvasToolsSidebarProps) {
   
   const isLocked = !selectedWidget;
@@ -117,22 +119,34 @@ export default function CanvasToolsSidebar({
           </div>
         </div>
 
-        {/* Universal Toolbox Grid Options Layout */}
+        {/* Universal Toolbox Grid Options Layout — click a tile to drop a new chart onto the canvas */}
         <div>
           <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block mb-2">Chart Toolbox</span>
           <div className="grid grid-cols-2 gap-2 text-xs font-medium text-gray-600">
-            <div className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition">
+            <button
+              type="button"
+              onClick={() => onInsertWidget("bar")}
+              className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition"
+            >
               <BarChart3 size={20} className="text-violet-600" />
               <span>Bar Chart</span>
-            </div>
-            <div className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition">
+            </button>
+            <button
+              type="button"
+              onClick={() => onInsertWidget("line")}
+              className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition"
+            >
               <LineChart size={20} className="text-blue-600" />
               <span>Line Graph</span>
-            </div>
-            <div className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition">
+            </button>
+            <button
+              type="button"
+              onClick={() => onInsertWidget("pie")}
+              className="border border-gray-200 rounded-xl p-3 flex flex-col items-center gap-2 hover:border-violet-300 hover:bg-violet-50/20 cursor-pointer transition"
+            >
               <PieChart size={20} className="text-emerald-600" />
               <span>Pie Chart</span>
-            </div>
+            </button>
           </div>
         </div>
       </div>

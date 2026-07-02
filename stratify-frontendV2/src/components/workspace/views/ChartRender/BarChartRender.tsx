@@ -1,5 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useEffect, useState } from "react";
 import { BarChart3 } from "lucide-react";
+import type { ChartData, ChartOptions } from "chart.js";
+
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from "chart.js";
+import { Bar } from "react-chartjs-2";
+
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend,
+);
 
 interface BarChartProps {
   datasetRows: Record<string, any>[];
@@ -15,87 +28,129 @@ function formatValue(n: number): string {
 }
 
 export default function BarChartRender({ datasetRows, xAxis, yAxis }: BarChartProps) {
+  const chartRef = useRef<any>(null);
+
+  // 🛠️ Aggregate values by categorical dimensions matching previous logic
   const processedData = useMemo(() => {
     if (!datasetRows || datasetRows.length === 0) return [];
     const aggregatedMap: Record<string, number> = {};
+    
     datasetRows.forEach((row) => {
       const label = String(row[xAxis] ?? "Unknown");
       const value = Number(row[yAxis] ?? 0);
       aggregatedMap[label] = (aggregatedMap[label] || 0) + value;
     });
+
     return Object.entries(aggregatedMap)
       .map(([label, value]) => ({ label, value }))
-      .slice(0, 15);
+      .slice(0, 15); // Safeguard viewport density limits
   }, [datasetRows, xAxis, yAxis]);
 
-  const maxValue = useMemo(
-    () => Math.max(...processedData.map((d) => d.value), 1),
-    [processedData]
-  );
+  // 📐 Construct Canvas Chart.js Datasets Properties
+  const chartData: ChartData<"bar"> = useMemo(() => {
+    const labels = processedData.map((d) => d.label);
+    const dataValues = processedData.map((d) => d.value);
 
-  const gridLines = useMemo(() => {
-    const steps = 4;
-    return Array.from({ length: steps + 1 }, (_, i) => (maxValue / steps) * i).reverse();
-  }, [maxValue]);
+    return {
+      labels,
+      datasets: [
+        {
+          label: yAxis.replace(/_/g, " ").toUpperCase(),
+          data: dataValues,
+          // Custom Violet Theme Gradients matching your brand styling guidelines
+          backgroundColor: (context) => {
+            const chart = context.chart;
+            const { ctx, chartArea } = chart;
+            if (!chartArea) return "#8B5CF6";
+            
+            const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+            gradient.addColorStop(0, "#8B5CF6"); // Violet 500
+            gradient.addColorStop(1, "#A78BFA"); // Violet 400
+            return gradient;
+          },
+          hoverBackgroundColor: (context) => {
+            const chart = context.chart;
+            const { ctx, chartArea } = chart;
+            if (!chartArea) return "#7C3AED";
+            
+            const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+            gradient.addColorStop(0, "#7C3AED"); // Violet 600
+            gradient.addColorStop(1, "#8B5CF6"); // Violet 500
+            return gradient;
+          },
+          borderRadius: 6,
+          borderSkipped: false,
+        },
+      ],
+    };
+  }, [processedData, yAxis]);
 
-  if (!datasetRows || datasetRows.length === 0) {
+  // ⚙️ Chart.js Layout Configuration Options matching your custom UI setup
+  const options: ChartOptions<"bar"> = useMemo(() => {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: false, // Hidden to match previous design cleanliness
+        },
+        tooltip: {
+          backgroundColor: "#0F172A", // Slate 900
+          titleFont: { size: 11, weight: "bold" },
+          bodyFont: { family: "monospace", size: 11 },
+          padding: 10,
+          cornerRadius: 6,
+          displayColors: false,
+          callbacks: {
+            label: (context) => ` ${context.dataset.label}: ${context.parsed.y.toLocaleString()}`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: {
+            display: false,
+          },
+          ticks: {
+            color: "#94A3B8", // Slate 400
+            font: { size: 10, weight: "500" },
+            maxRotation: 15,
+            autoSkip: true,
+          },
+          border: {
+            display: false,
+          }
+        },
+        y: {
+          grid: {
+            color: "#F1F5F9", // Slate 100 vertical layout grid borders
+          },
+          ticks: {
+            color: "#94A3B8",
+            font: { family: "monospace", size: 9 },
+            callback: (value) => formatValue(value as number),
+          },
+          border: {
+            display: false,
+          }
+        },
+      },
+    };
+  }, []);
+
+  if (!datasetRows || datasetRows.length === 0 || processedData.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full w-full text-slate-400 gap-2">
         <BarChart3 size={28} strokeWidth={1.5} />
-        <span className="text-sm font-medium">No rows available to chart.</span>
+        <span className="text-sm font-medium">No metrics available.</span>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full w-full relative">
-      <div className="flex-1 flex min-h-0 px-5 py-4 gap-3">
-        <div className="flex flex-col justify-between text-right shrink-0 py-1">
-          {gridLines.map((v, i) => (
-            <span key={i} className="text-[10px] font-mono text-slate-400 leading-none">
-              {formatValue(v)}
-            </span>
-          ))}
-        </div>
-
-        <div className="relative flex-1 flex items-end gap-3 justify-around min-w-0">
-          <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-            {gridLines.map((_, i) => (
-              <div key={i} className="border-t border-slate-100 w-full" />
-            ))}
-          </div>
-
-          {processedData.map((row, idx) => {
-            const heightPct = (row.value / maxValue) * 100;
-            const displayLabel = row.label.length > 12 ? `${row.label.slice(0, 10)}…` : row.label;
-
-            return (
-              <div
-                key={row.label}
-                className="relative flex-1 flex flex-col items-center h-full justify-end min-w-[20px] max-w-[80px] group/bar"
-              >
-                <div className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-mono px-2.5 py-1.5 rounded-md shadow-lg whitespace-nowrap z-20 pointer-events-none opacity-0 group-hover/bar:opacity-100 transition-opacity">
-                  {row.label}: <span className="text-violet-300 font-semibold">{row.value.toLocaleString()}</span>
-                </div>
-
-                <div
-                  className="w-full rounded-t-md relative min-h-[3px] transition-[height] duration-300 ease-out cursor-pointer group-hover/bar:brightness-105"
-                  style={{
-                    height: `${Math.max(heightPct, 2)}%`,
-                    background: "linear-gradient(to top, #8B5CF6, #A78BFA)",
-                  }}
-                />
-
-                <span
-                  title={row.label}
-                  className="mt-2 text-[10px] font-medium text-slate-500 text-center truncate w-full block select-none"
-                >
-                  {displayLabel}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+    <div className="w-full h-full p-4 relative flex items-center justify-center">
+      <div className="w-full h-full relative">
+        <Bar ref={chartRef} data={chartData} options={options} />
       </div>
     </div>
   );

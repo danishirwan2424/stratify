@@ -1,11 +1,10 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { Settings2, PieChart } from "lucide-react";
+import { PieChart } from "lucide-react";
 
 interface PieChartProps {
   datasetRows: Record<string, any>[];
   xAxis: string;
   yAxis: string;
-  onAxisChange: (axis: "x" | "y", value: string) => void;
 }
 
 function formatValue(n: number): string {
@@ -36,9 +35,7 @@ export default function PieChartRender({
   datasetRows,
   xAxis,
   yAxis,
-  onAxisChange,
 }: PieChartProps) {
-  const [showDropdown, setShowDropdown] = useState<boolean>(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 400, height: 300 });
 
@@ -72,11 +69,6 @@ export default function PieChartRender({
       : Math.min(containerSize.width * 0.38, containerSize.height - 80);
     return Math.max(MIN_CIRCLE_SIZE, Math.min(MAX_CIRCLE_SIZE, available));
   }, [containerSize, isStacked]);
-
-  const availableColumns = useMemo(
-    () => Object.keys(datasetRows?.[0] || {}),
-    [datasetRows]
-  );
 
   const processedData = useMemo(() => {
     if (!datasetRows || datasetRows.length === 0) return [];
@@ -127,54 +119,9 @@ export default function PieChartRender({
 
   return (
     <div ref={containerRef} className="flex flex-col h-full w-full relative">
-      {/* Configure-axes control panel */}
-      <div className="absolute top-3 right-3 z-20">
-        <button
-          onClick={() => setShowDropdown((v) => !v)}
-          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 transition shadow-xs flex items-center gap-1.5 text-xs font-medium"
-        >
-          <Settings2 size={14} />
-          <span>Configure</span>
-        </button>
-
-        {showDropdown && (
-          <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl border border-slate-200 shadow-lg p-3 flex flex-col gap-3 text-left z-30">
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-slate-400 tracking-wider uppercase">
-                Wedges · Segment Group
-              </label>
-              <select
-                value={xAxis}
-                onChange={(e) => onAxisChange("x", e.target.value)}
-                className="w-full text-xs rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-700 focus:outline-none focus:border-violet-500 focus:bg-white cursor-pointer"
-              >
-                {availableColumns.map((col) => (
-                  <option key={col} value={col}>{col}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-slate-400 tracking-wider uppercase">
-                Size · Numeric Volume
-              </label>
-              <select
-                value={yAxis}
-                onChange={(e) => onAxisChange("y", e.target.value)}
-                className="w-full text-xs rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-700 focus:outline-none focus:border-violet-500 focus:bg-white cursor-pointer"
-              >
-                {availableColumns.map((col) => (
-                  <option key={col} value={col}>{col}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* Chart visualization space — direction now driven by measured container width */}
       <div
-        className={`flex-1 flex items-center justify-center p-5 pt-14 gap-6 min-h-0 w-full ${
+        className={`flex-1 flex items-center justify-center p-5 gap-6 min-h-0 w-full ${
           isStacked ? "flex-col" : "flex-row"
         }`}
       >
