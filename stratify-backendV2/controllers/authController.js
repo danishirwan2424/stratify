@@ -1,7 +1,7 @@
 const pool = require("../database/connection");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-
+ 
 // =========================
 // SIGN UP
 // =========================

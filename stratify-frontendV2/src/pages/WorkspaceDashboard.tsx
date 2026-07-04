@@ -15,12 +15,23 @@ import Invites from "../components/workspace/views/Invites";
 import Settings from "../components/workspace/views/Settings";
 import NewProject from "../components/workspace/views/NewProject/NewProject";
  
+type WorkspaceView =
+  | "home"
+  | "projects"
+  | "datasets"
+  | "dashboard"
+  | "ai"
+  | "reports"
+  | "members"
+  | "invites"
+  | "settings"
+  | "newProject";
+ 
 export default function WorkspaceDashboard() {
   const user = JSON.parse(sessionStorage.getItem("user") || "{}");
-  // Default to a fallback workspace ID of 1 if your user object doesn't have it explicitly bound yet
   const currentWorkspaceId = user.workspace_id || 1;
 
-  const [activeView, setActiveView] = useState("home");
+  const [activeView, setActiveView] = useState<WorkspaceView>("home");
   const [stats, setStats] = useState<HomeStats | null>(null);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
@@ -31,6 +42,12 @@ export default function WorkspaceDashboard() {
   const loadHomeData = useCallback(async () => {
     try {
       setLoading(true);
+      const token = user?.token || sessionStorage.getItem("token");
+
+      const authHeaders = {
+        "Content-Type": "application/json",
+        ...(token ? { "Authorization": `Bearer ${token}` } : {}) // ⚡ Dynamically inject the token if it exists
+      };
 
       const [
         statsRes,
@@ -38,11 +55,15 @@ export default function WorkspaceDashboard() {
         activityRes,
         insightsRes,
       ] = await Promise.all([
-        fetch("http://localhost:5000/api/home/stats"),
-        fetch("http://localhost:5000/api/home/projects"),
-        fetch("http://localhost:5000/api/home/activity"),
-        fetch("http://localhost:5000/api/home/insights"),
+        fetch("http://localhost:5000/api/home/stats", { headers: authHeaders }),
+        fetch("http://localhost:5000/api/home/projects", { headers: authHeaders }),
+        fetch("http://localhost:5000/api/home/activity", { headers: authHeaders }),
+        fetch("http://localhost:5000/api/home/insights", { headers: authHeaders }),
       ]);
+
+      if (projectsRes.status === 401) {
+         console.warn("Session expired or token mismatch returned from gateway.");
+      }
 
       setStats(await statsRes.json());
       setProjects(await projectsRes.json());
@@ -54,7 +75,7 @@ export default function WorkspaceDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.token]);
 
   // 2. Initial execution hook on mount
   useEffect(() => {
@@ -83,9 +104,6 @@ const handleProjectCreatedComplete = (config: { objective: string; instructions:
 
   const renderView = () => {
     switch (activeView) {
-      case "projects":
-        return <MyProjects />;
-
       case "datasets":
         return <Datasets />;
 
@@ -116,6 +134,11 @@ const handleProjectCreatedComplete = (config: { objective: string; instructions:
           />
         );
 
+      case "projects":
+        return (
+          <MyProjects 
+            onCreateProject={() => setActiveView("newProject")} />);
+
       default:
         return (
           <Home
@@ -127,6 +150,7 @@ const handleProjectCreatedComplete = (config: { objective: string; instructions:
             isLoading={loading}
             onCreateProject={() => setActiveView("newProject")}
             onUploadDataset={() => setActiveView("newProject")}
+            onViewAllProjects={() => setActiveView("projects")}
           />
         );
     }

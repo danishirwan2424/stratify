@@ -7,10 +7,11 @@ const {
     getActivity,
     getInsights,
 } = require("../controllers/homeController");
+const verifyToken = require("../middleware/verifyToken");
 
-router.get("/stats", getStats);
-router.get("/projects", getProjects);
-router.get("/activity", getActivity);
-router.get("/insights", getInsights);
+router.get("/stats", verifyToken, getStats);
+router.get("/projects", verifyToken, getProjects);
+router.get("/activity", verifyToken, getActivity);
+router.get("/insights", verifyToken, getInsights);
 
 module.exports = router;

@@ -45,13 +45,33 @@ def _title(x: str, y: str, chart_type: ChartType) -> str:
     return f"{y_label} by {x_label}"
 
 
+def build_numeric_cache(df: pd.DataFrame, profiles: list[ColumnProfile]) -> dict[str, pd.Series]:
+    """
+    ⚡ PERF: BarChartAnalyzer and PieChartAnalyzer both re-coerce the same
+    numeric column with `pd.to_numeric` inside `_score`, once per
+    categorical column it gets paired with -- e.g. 5 categorical columns
+    means the same numeric column gets coerced 5 separate times. Coercing
+    each numeric column exactly once up front and sharing the result
+    across every pairing turns that into a single pass per numeric column.
+    """
+    return {
+        num.name: pd.to_numeric(df[num.name], errors="coerce")
+        for num in numeric_cols(profiles)
+    }
+
+
 class BaseChartAnalyzer(ABC):
     """Common interface every analyzer implements."""
 
     chart_type: ChartType
 
     @abstractmethod
-    def analyze(self, df: pd.DataFrame, profiles: list[ColumnProfile]) -> list[ChartCandidate]:
+    def analyze(
+        self,
+        df: pd.DataFrame,
+        profiles: list[ColumnProfile],
+        numeric_cache: dict[str, pd.Series] | None = None,
+    ) -> list[ChartCandidate]:
         ...
 
 
@@ -66,8 +86,14 @@ class BarChartAnalyzer(BaseChartAnalyzer):
     MIN_GROUPS = 2
     MAX_GROUPS = 20
 
-    def analyze(self, df: pd.DataFrame, profiles: list[ColumnProfile]) -> list[ChartCandidate]:
+    def analyze(
+        self,
+        df: pd.DataFrame,
+        profiles: list[ColumnProfile],
+        numeric_cache: dict[str, pd.Series] | None = None,
+    ) -> list[ChartCandidate]:
         candidates: list[ChartCandidate] = []
+        cache = numeric_cache if numeric_cache is not None else build_numeric_cache(df, profiles)
 
         # Prefer genuine label columns; only fall back to raw categoricals
         # (e.g. identifier-like) if nothing else is available, so a dataset
@@ -79,7 +105,7 @@ class BarChartAnalyzer(BaseChartAnalyzer):
                 continue
 
             for num in numeric_cols(profiles):
-                score = self._score(df, cat.name, num.name, cat.cardinality)
+                score = self._score(df, cat.name, num.name, cat.cardinality, cache[num.name])
                 if score <= 0:
                     continue
                 candidates.append(
@@ -93,9 +119,9 @@ class BarChartAnalyzer(BaseChartAnalyzer):
                 )
         return candidates
 
-    def _score(self, df: pd.DataFrame, x: str, y: str, cardinality: int) -> float:
+    def _score(self, df: pd.DataFrame, x: str, y: str, cardinality: int, numeric_y: pd.Series) -> float:
         try:
-            grouped = pd.to_numeric(df[y], errors="coerce").groupby(df[x]).mean()
+            grouped = numeric_y.groupby(df[x]).mean()
         except Exception:
             return 0.0
         if grouped.empty or grouped.isna().all():
@@ -119,8 +145,14 @@ class PieChartAnalyzer(BaseChartAnalyzer):
     chart_type: ChartType = "pie"
     MAX_SLICES = 6
 
-    def analyze(self, df: pd.DataFrame, profiles: list[ColumnProfile]) -> list[ChartCandidate]:
+    def analyze(
+        self,
+        df: pd.DataFrame,
+        profiles: list[ColumnProfile],
+        numeric_cache: dict[str, pd.Series] | None = None,
+    ) -> list[ChartCandidate]:
         candidates: list[ChartCandidate] = []
+        cache = numeric_cache if numeric_cache is not None else build_numeric_cache(df, profiles)
 
         for cat in categorical_cols(profiles):
             if cat.cardinality > self.MAX_SLICES or cat.cardinality < 2:
@@ -129,7 +161,7 @@ class PieChartAnalyzer(BaseChartAnalyzer):
             for num in numeric_cols(profiles):
                 if not num.is_non_negative:
                     continue  # negative values make "share of whole" meaningless
-                score = self._score(df, cat.name, num.name, cat.cardinality)
+                score = self._score(df, cat.name, num.name, cat.cardinality, cache[num.name])
                 if score <= 0:
                     continue
                 candidates.append(
@@ -143,9 +175,9 @@ class PieChartAnalyzer(BaseChartAnalyzer):
                 )
         return candidates
 
-    def _score(self, df: pd.DataFrame, x: str, y: str, cardinality: int) -> float:
+    def _score(self, df: pd.DataFrame, x: str, y: str, cardinality: int, numeric_y: pd.Series) -> float:
         try:
-            grouped = pd.to_numeric(df[y], errors="coerce").groupby(df[x]).sum()
+            grouped = numeric_y.groupby(df[x]).sum()
         except Exception:
             return 0.0
         total = grouped.sum()
@@ -168,16 +200,26 @@ class LineGraphAnalyzer(BaseChartAnalyzer):
     column, paired with a numeric measure. Scored higher when there's an
     actual trend (monotonic-ish movement or meaningful variance over time)
     rather than a flat/noisy series where a line adds little over a bar.
+
+    NOTE: not currently included in the orchestrator's active analyzer list
+    -- no objective branch consumes "line" candidates today. Kept here so
+    it's a one-line addition back into `_ANALYZERS` whenever that changes.
     """
 
     chart_type: ChartType = "line"
 
-    def analyze(self, df: pd.DataFrame, profiles: list[ColumnProfile]) -> list[ChartCandidate]:
+    def analyze(
+        self,
+        df: pd.DataFrame,
+        profiles: list[ColumnProfile],
+        numeric_cache: dict[str, pd.Series] | None = None,
+    ) -> list[ChartCandidate]:
         candidates: list[ChartCandidate] = []
+        cache = numeric_cache if numeric_cache is not None else build_numeric_cache(df, profiles)
 
         for dt in datetime_cols(profiles):
             for num in numeric_cols(profiles):
-                score = self._score(df, dt.name, num.name)
+                score = self._score(df, dt.name, num.name, cache[num.name])
                 if score <= 0:
                     continue
                 candidates.append(
@@ -191,12 +233,12 @@ class LineGraphAnalyzer(BaseChartAnalyzer):
                 )
         return candidates
 
-    def _score(self, df: pd.DataFrame, x: str, y: str) -> float:
+    def _score(self, df: pd.DataFrame, x: str, y: str, numeric_y: pd.Series) -> float:
         try:
-            series = df[[x, y]].dropna().copy()
-            series[x] = pd.to_datetime(series[x], errors="coerce")
-            series = series.dropna().sort_values(x)
-            values = pd.to_numeric(series[y], errors="coerce").dropna()
+            frame = pd.DataFrame({x: df[x], y: numeric_y}).dropna()
+            frame[x] = pd.to_datetime(frame[x], errors="coerce")
+            frame = frame.dropna().sort_values(x)
+            values = frame[y]
         except Exception:
             return 0.0
 

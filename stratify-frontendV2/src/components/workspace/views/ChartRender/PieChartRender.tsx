@@ -23,13 +23,12 @@ const PIE_COLORS = [
   "#EDE9FE",
 ];
 
-// Below this container width, stack the pie above the legend instead of
-// side-by-side — this replaces the old `sm:flex-row` viewport breakpoint,
-// which never fired correctly since resizing happens on the widget box,
-// not the browser window.
-const STACK_THRESHOLD_PX = 380;
+// Circle fills whatever space the widget box has, minus a little breathing
+// room, and simply keeps growing as the user drags the resize handle in
+// DashboardCanvas.tsx. Only a floor is enforced so it never collapses to
+// something unreadable in a tiny widget.
+const CONTAINER_PADDING_PX = 32;
 const MIN_CIRCLE_SIZE = 88;
-const MAX_CIRCLE_SIZE = 176;
 
 export default function PieChartRender({
   datasetRows,
@@ -59,16 +58,12 @@ export default function PieChartRender({
     return () => observer.disconnect();
   }, []);
 
-  const isStacked = containerSize.width < STACK_THRESHOLD_PX;
-
-  // Circle scales with the smaller of available width/height (accounting
-  // for legend space when side-by-side), clamped to sane bounds.
+  // Circle scales with the smaller of available width/height so it always
+  // fits and stays a true circle, growing as the widget is resized.
   const circleSize = useMemo(() => {
-    const available = isStacked
-      ? Math.min(containerSize.width - 40, containerSize.height * 0.5)
-      : Math.min(containerSize.width * 0.38, containerSize.height - 80);
-    return Math.max(MIN_CIRCLE_SIZE, Math.min(MAX_CIRCLE_SIZE, available));
-  }, [containerSize, isStacked]);
+    const available = Math.min(containerSize.width, containerSize.height) - CONTAINER_PADDING_PX;
+    return Math.max(MIN_CIRCLE_SIZE, available);
+  }, [containerSize]);
 
   const processedData = useMemo(() => {
     if (!datasetRows || datasetRows.length === 0) return [];
@@ -108,6 +103,34 @@ export default function PieChartRender({
     };
   }, [processedData, totalSum]);
 
+  // Since the legend is gone, hover detection happens directly on the pie:
+  // work out the angle from the circle's center to the cursor (matching
+  // conic-gradient's convention of 0deg = top, clockwise), then find which
+  // slice's cumulative range that angle falls into.
+  const handlePieMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (totalSum <= 0 || processedData.length === 0) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const dx = e.clientX - centerX;
+    const dy = e.clientY - centerY;
+
+    let angleDeg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+    if (angleDeg < 0) angleDeg += 360;
+
+    let cumulative = 0;
+    for (let i = 0; i < processedData.length; i++) {
+      const sliceAngle = (processedData[i].value / totalSum) * 360;
+      cumulative += sliceAngle;
+      if (angleDeg <= cumulative) {
+        setHoveredIdx(i);
+        return;
+      }
+    }
+    setHoveredIdx(processedData.length - 1);
+  };
+
   if (!datasetRows || datasetRows.length === 0 || totalSum === 0) {
     return (
       <div ref={containerRef} className="flex flex-col items-center justify-center h-full w-full text-slate-400 gap-2">
@@ -118,67 +141,32 @@ export default function PieChartRender({
   }
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full w-full relative">
-      {/* Chart visualization space — direction now driven by measured container width */}
+    <div ref={containerRef} className="flex h-full w-full items-center justify-center p-4">
       <div
-        className={`flex-1 flex items-center justify-center p-5 gap-6 min-h-0 w-full ${
-          isStacked ? "flex-col" : "flex-row"
-        }`}
+        onMouseMove={handlePieMouseMove}
+        onMouseLeave={() => setHoveredIdx(null)}
+        className="relative shrink-0 rounded-full shadow-inner border border-slate-100 transition-[width,height] duration-200 cursor-pointer"
+        style={{ width: circleSize, height: circleSize, ...pieGradientStyle }}
       >
-        <div
-          className="relative shrink-0 rounded-full shadow-inner border border-slate-100 transition-[width,height] duration-200"
-          style={{ width: circleSize, height: circleSize, ...pieGradientStyle }}
-        >
-          <div className="absolute inset-[18%] bg-white rounded-full flex flex-col items-center justify-center shadow-xs">
-            {hoveredIdx !== null ? (
-              <>
-                <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase truncate max-w-[80px]">
-                  {processedData[hoveredIdx].label}
-                </span>
-                <span className="text-sm font-black text-slate-800 font-mono leading-none mt-0.5">
-                  {((processedData[hoveredIdx].value / totalSum) * 100).toFixed(0)}%
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">Total</span>
-                <span className="text-xs font-bold text-slate-700 font-mono mt-0.5">{formatValue(totalSum)}</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex-1 flex flex-col gap-1.5 w-full min-w-0 overflow-y-auto max-h-[160px] pr-1">
-          {processedData.map((slice, idx) => {
-            const pct = totalSum > 0 ? ((slice.value / totalSum) * 100).toFixed(1) : "0";
-            const isHovered = hoveredIdx === idx;
-            const displayLabel = slice.label.length > 16 ? `${slice.label.slice(0, 14)}...` : slice.label;
-
-            return (
-              <div
-                key={slice.label}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                className={`flex items-center justify-between p-1.5 rounded-lg border transition-all cursor-pointer ${
-                  isHovered ? "bg-slate-50 border-slate-200" : "bg-transparent border-transparent"
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div
-                    className="w-2.5 h-2.5 rounded-xs shrink-0"
-                    style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                  />
-                  <span title={slice.label} className="text-xs font-medium text-slate-600 truncate">
-                    {displayLabel}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 font-mono text-xs text-slate-400 shrink-0 pl-2">
-                  <span className="text-slate-500 font-medium">{formatValue(slice.value)}</span>
-                  <span className="text-[10px] font-bold text-slate-300">({pct}%)</span>
-                </div>
-              </div>
-            );
-          })}
+        <div className="absolute inset-[18%] bg-white rounded-full flex flex-col items-center justify-center shadow-xs pointer-events-none">
+          {hoveredIdx !== null ? (
+            <>
+              <span className="text-[16px] font-bold tracking-wider text-slate-400 uppercase truncate max-w-[80%] px-1">
+                {processedData[hoveredIdx].label}
+              </span>
+              <span className="text-[28px] font-black text-slate-800 font-mono leading-none mt-0.5">
+                {((processedData[hoveredIdx].value / totalSum) * 100).toFixed(0)}%
+              </span>
+              <span className="text-[24px] font-medium text-slate-400 font-mono mt-0.5">
+                {formatValue(processedData[hoveredIdx].value)}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-[20px] font-bold tracking-wider text-slate-400 uppercase">Total</span>
+              <span className="text-[28px] font-bold text-slate-700 font-mono mt-0.5">{formatValue(totalSum)}</span>
+            </>
+          )}
         </div>
       </div>
     </div>

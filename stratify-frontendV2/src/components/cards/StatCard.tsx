@@ -19,7 +19,7 @@ export default function StatCard({
     <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm hover:shadow-md transition">
 
       <div className="flex justify-between items-start">
-
+ 
         <div>
 
           <p className="text-xs font-medium text-gray-500">
@@ -30,11 +30,7 @@ export default function StatCard({
             {value}
           </h2>
 
-          {change && (
-            <p className="text-xs text-green-600 mt-1">
-              ↑ {change}
-            </p>
-          )}
+          
 
         </div>
 

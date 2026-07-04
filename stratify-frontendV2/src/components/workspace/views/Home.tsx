@@ -11,7 +11,7 @@ import {
   Sparkles,
   BarChart3,
 } from "lucide-react";
-
+ 
 import StatCard from "../../cards/StatCard";
 import ProjectCard from "../../cards/ProjectCard";
 import ActivityCard from "../../cards/ActivityCard";
@@ -33,12 +33,23 @@ export interface HomeStats {
   reportsChange?: string;
 }
 
+export interface ProjectMember {
+  user_id: string;
+  username: string;
+  avatar_url?: string | null;
+}
+
 export interface ProjectItem {
-  id: string;
-  title: string;
-  updated: string;
-  datasets: number;
-  status: string;
+  project_id: string;     
+  workspace_id: string;    
+  name: string;          
+  description: string;   
+  status: string;     
+  project_type: string; 
+  ai_objective: string;    
+  updated_at: string;   
+  datasets: number;  
+  members?: ProjectMember[];
 }
 
 export interface ActivityItem {
@@ -157,20 +168,28 @@ export default function Home({
                 View All
               </button>
             </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              {projects.length > 0 ? (
-                <div className="flex flex-col gap-3">
-                  {projects.slice(0, 5).map((project) => (
-                    <ProjectCard key={project.id} {...project} />
-                  ))}
-                </div>
-              ) : (
-                <div className="h-full flex items-center justify-center text-sm text-gray-400">
-                  {isLoading ? "Loading projects…" : "No projects yet. Create one to get started."}
-                </div>
-              )}
-            </div>
+ 
+<div className="flex-1 min-h-0 overflow-y-auto">
+  {projects.length > 0 ? (
+    <div className="flex flex-col gap-3">
+      {projects.slice(0, 5).map((project, idx) => (
+        <ProjectCard 
+          key={project.project_id || `project-fallback-${idx}`}
+          id={project.project_id}
+          name={project.name}
+          status={project.status}
+          datasets={project.datasets}
+          projectType={project.project_type}
+          members={project.members}
+        />
+      ))}
+    </div>
+  ) : (
+    <div className="h-full flex items-center justify-center text-sm text-gray-400">
+      {isLoading ? "Loading projects…" : "No projects yet. Create one to get started."}
+    </div>
+  )}
+</div>
           </div>
 
           <div className="bg-white rounded-2xl border border-gray-200 p-6 shrink-0">
