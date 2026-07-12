@@ -1,9 +1,8 @@
 """
 column_profiler.py
 
-Shared column profiling used by BarChartAnalyzer, PieChartAnalyzer, and
-LineGraphAnalyzer. Swap this for your existing DataProfiler if you already
-have one -- the analyzers only depend on the ColumnProfile shape below.
+Shared column profiling used by BarChartAnalyzer, PieChartAnalyzer, 
+LineGraphAnalyzer, and StackedBarChartAnalyzer.
 """
 
 from __future__ import annotations
@@ -30,7 +29,7 @@ class ColumnProfile:
     cardinality: int
     null_ratio: float
     is_non_negative: bool = False   # relevant for pie eligibility
-    role: ColumnRole = "label"      # NEW: semantic role, distinct from raw dtype
+    role: ColumnRole = "label"      # semantic role, distinct from raw dtype
     sample_values: list = field(default_factory=list)
 
 
@@ -112,7 +111,12 @@ def numeric_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
 
 
 def categorical_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
-    return [p for p in profiles if p.dtype == "categorical"]
+    """
+    Returns columns behaving as categorical properties.
+    🔥 MODIFICATION: Includes 'boolean' columns since they act as perfect 
+    2-cardinality groups for flat bars, pie segments, and stacked bars.
+    """
+    return [p for p in profiles if p.dtype in ("categorical", "boolean")]
 
 
 def datetime_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
@@ -121,4 +125,4 @@ def datetime_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
 
 def label_cols(profiles: list[ColumnProfile]) -> list[ColumnProfile]:
     """Categorical columns that are genuine row/category titles, not identifiers."""
-    return [p for p in profiles if p.dtype == "categorical" and p.role == "label"]
+    return [p for p in profiles if p.dtype in ("categorical", "boolean") and p.role == "label"]

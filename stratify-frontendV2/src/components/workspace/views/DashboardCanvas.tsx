@@ -9,13 +9,17 @@ import CanvasAICopilot from "./CanvasAICopilot";
 import BarChartRender from "./ChartRender/BarChartRender";
 import PieChartRender from "./ChartRender/PieChartRender";
 import LineChartRender from "./ChartRender/LineChartRender";
+import StackedBarChartRender from "./ChartRender/StackedBarChartRender";
 
 interface WidgetConfig {
   id: string;
-  type: "bar" | "line" | "pie";
+  type: "bar" | "line" | "pie" | "stacked_bar";
   title: string;
   xAxis: string;
   yAxis: string;
+  // Only used by type === "stacked_bar": each entry is a numeric measure
+  // column that becomes its own stacked layer (multi-field stack model).
+  stackFields?: string[];
   position: { x: number; y: number; w: number; h: number };
 }
 
@@ -36,6 +40,10 @@ function toTitleCase(str: string): string {
 }
 
 function getWidgetTitle(widget: WidgetConfig): string {
+  if (widget.type === "stacked_bar") {
+    if (!widget.xAxis || !widget.stackFields || widget.stackFields.length === 0) return widget.title;
+    return `${widget.stackFields.map(toTitleCase).join(" + ")} by ${toTitleCase(widget.xAxis)}`;
+  }
   if (!widget.xAxis || !widget.yAxis) return widget.title;
   return `${toTitleCase(widget.yAxis)} by ${toTitleCase(widget.xAxis)}`;
 }
@@ -44,9 +52,10 @@ function normalizeWidgets(raw: any[]): WidgetConfig[] {
   return raw.map((w, idx) => ({
     id: w.id ?? `widget-${idx}`,
     type: w.type,
-    title: getWidgetTitle({ ...w, id: `widget-${idx}` }),
+    title: getWidgetTitle({ ...w, id: `widget-${idx}`, stackFields: w.stackFields ?? [] }),
     xAxis: w.xAxis,
     yAxis: w.yAxis,
+    stackFields: w.stackFields ?? [],
     position: w.position ?? {
       x: 2 + (idx % 2) * 17,
       y: 2 + Math.floor(idx / 2) * 13,
@@ -203,10 +212,22 @@ export default function DashboardCanvas() {
     );
   }, [selectedWidgetId]);
 
+  // ---------- Stack fields configuration (stacked_bar widgets only, driven
+  // by the sidebar's multi-field stack list) ----------
+
+  const handleStackFieldsChange = useCallback((fields: string[]) => {
+    if (!selectedWidgetId) return;
+    setWidgets((prev) =>
+      prev.map((w) =>
+        w.id === selectedWidgetId ? { ...w, stackFields: fields } : w
+      )
+    );
+  }, [selectedWidgetId]);
+
   // ---------- Widget insertion (driven by sidebar Chart Toolbox) ----------
 
-  const handleInsertWidget = useCallback((type: "bar" | "line" | "pie") => {
-    const typeLabel = type === "bar" ? "Bar Chart" : type === "line" ? "Line Graph" : "Pie Chart";
+  const handleInsertWidget = useCallback((type: "bar" | "line" | "pie" | "stacked_bar") => {
+    const typeLabel = type === "bar" ? "Bar Chart" : type === "line" ? "Line Graph" : type === "pie" ? "Pie Chart" : "Stacked Bar Chart";
     const newId = `widget-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     setWidgets((prev) => {
@@ -219,7 +240,8 @@ export default function DashboardCanvas() {
         type,
         title: `New ${typeLabel}`,
         xAxis: defaultXAxis,
-        yAxis: defaultYAxis,
+        yAxis: type === "stacked_bar" ? "" : defaultYAxis,
+        stackFields: type === "stacked_bar" ? [] : undefined,
         position: {
           x: 2 + (idx % 2) * 17,
           y: 2 + Math.floor(idx / 2) * 13,
@@ -352,6 +374,7 @@ export default function DashboardCanvas() {
           selectedWidget={selectedWidget}
           availableColumns={availableColumns}
           onAxisChange={handleAxisChange}
+          onStackFieldsChange={handleStackFieldsChange}
           onInsertWidget={handleInsertWidget}
         />
 
@@ -449,7 +472,9 @@ export default function DashboardCanvas() {
                         <div className="flex items-center gap-2">
                           {widget.type === "bar" && <BarChart3 size={15} className="text-violet-500" />}
                           {widget.type === "line" && <LineChart size={15} className="text-blue-500" />}
-                          {widget.type === "pie" && <PieChart size={15} className="text-emerald-500" />}
+                          {widget.type === "pie" && <PieChart size={15} 
+                          className="text-emerald-500" />}
+                          {widget.type === "stacked_bar" && <BarChart3 size={15} className="text-sky-500 transform rotate-90" />}
                           <span className="text-xs font-bold text-slate-700 truncate max-w-[220px]">
                             {getWidgetTitle(widget)}
                           </span>
@@ -500,6 +525,13 @@ export default function DashboardCanvas() {
                                 datasetRows={datasetRows}
                                 xAxis={widget.xAxis}
                                 yAxis={widget.yAxis}
+                              />
+                            )}
+                            {widget.type === "stacked_bar" && (
+                              <StackedBarChartRender
+                                datasetRows={datasetRows}
+                                xAxis={widget.xAxis}
+                                stackFields={widget.stackFields ?? []}
                               />
                             )}
                           </>

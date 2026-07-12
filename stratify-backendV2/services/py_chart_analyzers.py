@@ -23,7 +23,7 @@ from services.py_column_profiler import (
     label_cols,
 )
 
-ChartType = Literal["bar", "line", "pie"]
+ChartType = Literal["bar", "line", "pie", "stacked_bar"]
 
 
 @dataclass
@@ -32,12 +32,15 @@ class ChartCandidate:
     x: str
     y: str
     title: str
-    score: float  # 0-10ish, higher = more informative; used to rank across analyzers
+    score: float
+    group_by: str | None = None
 
 
-def _title(x: str, y: str, chart_type: ChartType) -> str:
+def _title(x: str, y: str, chart_type: ChartType, group_by: str | None = None) -> str:
     x_label = x.replace("_", " ").title()
     y_label = y.replace("_", " ").title()
+    if chart_type == "stacked_bar" and group_by:
+        return f"{y_label} by {x_label}, split by {group_by.replace('_', ' ').title()}"
     if chart_type == "line":
         return f"{y_label} Over {x_label}"
     if chart_type == "pie":
@@ -253,3 +256,63 @@ class LineGraphAnalyzer(BaseChartAnalyzer):
 
         base_score = 4.0  # time series are inherently useful even if flat
         return min(10.0, base_score + corr * 4.0)
+
+
+
+
+
+
+
+
+class StackedBarChartAnalyzer(BaseChartAnalyzer):
+    ...
+    def analyze(self, df, profiles, numeric_cache=None):
+        candidates: list[ChartCandidate] = []
+        all_categoricals = categorical_cols(profiles)
+        if len(all_categoricals) < 2:
+            return candidates
+
+        for cat_x in all_categoricals:
+            if not (self.MIN_GROUPS <= cat_x.cardinality <= self.MAX_GROUPS):
+                continue
+            for cat_z in all_categoricals:
+                if cat_x.name == cat_z.name:
+                    continue
+                if not (self.MIN_GROUPS <= cat_z.cardinality <= self.MAX_SEGMENTS):
+                    continue
+
+                # Computed once per (x, z) pair, independent of y.
+                score = self._score(df, cat_x.name, cat_z.name)
+                if score <= 0:
+                    continue
+
+                for num in numeric_cols(profiles):
+                    candidates.append(
+                        ChartCandidate(
+                            chart_type="stacked_bar",
+                            x=cat_x.name,
+                            y=num.name,
+                            group_by=cat_z.name,
+                            title=_title(cat_x.name, num.name, "stacked_bar", group_by=cat_z.name),
+                            score=score,
+                        )
+                    )
+        return candidates
+
+    def _score(self, df: pd.DataFrame, x: str, z: str) -> float:
+        try:
+            contingency = df.groupby([x, z], observed=True).size().unstack(fill_value=0)
+        except Exception:
+            return 0.0
+        if contingency.empty or contingency.shape[0] < 2 or contingency.shape[1] < 2:
+            return 0.0
+
+        total_cells = contingency.size
+        zero_cells = (contingency == 0).sum().sum()
+        sparsity = zero_cells / total_cells
+        if sparsity > 0.4:
+            return 0.0
+
+        base_score = 5.0
+        sparsity_penalty = sparsity * 3.0
+        return min(10.0, max(1.0, base_score - sparsity_penalty))
