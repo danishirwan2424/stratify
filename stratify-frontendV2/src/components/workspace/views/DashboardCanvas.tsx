@@ -1,5 +1,5 @@
 import { useParams, useSearchParams, useLocation } from "react-router-dom";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { BarChart3, LineChart, PieChart, Info, AlertCircle, ZoomIn, ZoomOut, Maximize, X } from "lucide-react";
 
 import CanvasTopBar from "./CanvasTopBar";
@@ -10,6 +10,8 @@ import BarChartRender from "./ChartRender/BarChartRender";
 import PieChartRender from "./ChartRender/PieChartRender";
 import LineChartRender from "./ChartRender/LineChartRender";
 import StackedBarChartRender from "./ChartRender/StackedBarChartRender";
+
+import { API_URL } from "../../../config/api";
 
 interface WidgetConfig {
   id: string;
@@ -85,7 +87,14 @@ export default function DashboardCanvas() {
 
   // --- Derived values, now safely after their sources are declared ---
   const selectedWidget = widgets.find((w) => w.id === selectedWidgetId) ?? null;
-  const availableColumns = datasetRows.length > 0 ? Object.keys(datasetRows[0]) : [];
+  const availableColumns = useMemo(
+    () => (datasetRows.length > 0 ? Object.keys(datasetRows[0]) : []),
+    [datasetRows]
+  );
+  console.log("datasetRows:", datasetRows);
+  console.log("availableColumns:", availableColumns);
+
+  const [projectName, setProjectName] = useState("Untitled Dashboard");
 
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -112,32 +121,34 @@ export default function DashboardCanvas() {
       const cachedSessionRaw = localStorage.getItem(`analytics_state_${projectId}`);
 
       if (cachedSessionRaw) {
-        try {
-          const sessionBackup = JSON.parse(cachedSessionRaw);
-          setWidgets(normalizeWidgets(sessionBackup.widgets));
-          setDatasetRows(sessionBackup.rows);
-          setLoading(false);
-          return;
-        } catch (e) {
-          console.error("Failed to parse local storage sync data:", e);
-        }
-      }
+  try {
+    const sessionBackup = JSON.parse(cachedSessionRaw);
+    setWidgets(normalizeWidgets(sessionBackup.widgets));
+    setDatasetRows(sessionBackup.rows ?? []);
+    if (sessionBackup.projectName) setProjectName(sessionBackup.projectName); // ADD THIS
+    setLoading(false);
+    return;
+  } catch (e) {
+    console.error("Failed to parse local storage sync data:", e);
+  }
+}
 
       setLoading(true);
 
       const handleStorageChange = async (e: StorageEvent) => {
-        if (e.key === `analytics_state_${projectId}` && e.newValue) {
-          try {
-            const freshData = JSON.parse(e.newValue);
-            setWidgets(normalizeWidgets(freshData.widgets));
-            setDatasetRows(freshData.rows);
-            setLoading(false);
-            window.removeEventListener("storage", handleStorageChange);
-          } catch (err) {
-            console.error("Error unpacking live streamed data packet:", err);
-          }
-        }
-      };
+  if (e.key === `analytics_state_${projectId}` && e.newValue) {
+    try {
+      const freshData = JSON.parse(e.newValue);
+      setWidgets(normalizeWidgets(freshData.widgets));
+      setDatasetRows(freshData.rows ?? []);
+      if (freshData.projectName) setProjectName(freshData.projectName); // ADD THIS
+      setLoading(false);
+      window.removeEventListener("storage", handleStorageChange);
+    } catch (err) {
+      console.error("Error unpacking live streamed data packet:", err);
+    }
+  }
+};
 
       window.addEventListener("storage", handleStorageChange);
 
@@ -154,13 +165,16 @@ export default function DashboardCanvas() {
             const layoutData = await layoutRes.json();
             const datasetData = await datasetRes.json();
             setWidgets(normalizeWidgets(layoutData.widgets));
-            setDatasetRows(datasetData.rows);
+            setDatasetRows(datasetData.rows ?? []);
+            if (layoutData.projectName) setProjectName(layoutData.projectName);
             setLoading(false);
           } else {
             throw new Error("Failed to synchronize layout maps or dataset rows.");
           }
         } catch (err) {
           console.error("Pipeline Sync Error:", err);
+          setError("Failed to load dashboard data");
+          setLoading(false);
         }
       }, 5000);
 
@@ -173,6 +187,42 @@ export default function DashboardCanvas() {
     loadCanvasData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+
+
+
+
+  // ---------- Save Dashboard ----------
+const handleSaveDashboard = async () => {
+  try {
+    const response = await fetch(`${API_URL}/api/dashboard/save`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        projectId,
+        widgets,
+        zoom,
+        pan,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to save dashboard");
+    }
+
+    const data = await response.json();
+
+    if (import.meta.env.DEV) {
+      console.log("Dashboard saved:", data);
+    }
+
+  } catch (err) {
+    if (import.meta.env.DEV) {
+      console.error(err);
+    }
+  }
+};
 
   // ---------- Zoom handling ----------
 
@@ -363,8 +413,9 @@ export default function DashboardCanvas() {
     <div className="h-screen w-screen flex flex-col bg-slate-50 overflow-hidden font-sans">
 
       <CanvasTopBar
-        projectName={projectId ? `TEST_${projectId}` : "UNTITLED_PROJECT"}
-        onBack={() => window.close()}
+          projectName={projectName}
+          onBack={() => window.close()}
+          onSave={handleSaveDashboard}
       />
 
       <div className="flex flex-1 overflow-hidden">

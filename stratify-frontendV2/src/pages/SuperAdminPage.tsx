@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import AdminSidebar from "../components/admin/AdminSidebar";
+import AdminSidebar from "../components/admin/Adminsidebar";
 import UsersPage from "./admin/UsersPage";
 import WorkspacesPage from "./admin/WorkspacesPage";
 import DashboardsPage from "./admin/DashboardsPage";
 import AnalyticsPage from "./admin/AnalyticsPage";
 import TopBar from "../components/layout/TopBar";
+import { API_URL } from "../config/api";
 
 type User = {
   user_id: number;
@@ -41,31 +42,31 @@ export default function SuperAdminPage() {
   }
 
   const fetchUsers = useCallback(async () => {
-    const res = await fetch("http://localhost:5000/api/admin/users");
+    const res = await fetch(`${API_URL}/api/admin/users`);
     const data = await res.json();
     setUsers(data);
   }, []);
 
   const fetchWorkspaces = useCallback(async () => {
-    const res = await fetch("http://localhost:5000/api/admin/workspaces");
+    const res = await fetch(`${API_URL}/api/admin/workspaces`);
     const data = await res.json();
     setWorkspaces(data);
   }, []);
 
   const fetchDashboards = useCallback(async () => {
-    const res = await fetch("http://localhost:8000/admin/dashboards");
+    const res = await fetch(`${API_URL}/api/admin/dashboards`);
     const data = await res.json();
     setDashboards(data);
   }, []);
 
   const fetchStats = useCallback(async () => {
-    const res = await fetch("http://localhost:5000/api/admin/stats");
+    const res = await fetch(`${API_URL}/api/admin/stats`);
     const data = await res.json();
     setStats(data);
   }, []);
 
   const promote = useCallback(async (userId: number) => {
-    await fetch("http://localhost:5000/api/admin/promote", {
+    await fetch(`${API_URL}/api/admin/promote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -78,7 +79,7 @@ export default function SuperAdminPage() {
 
   const deleteDashboard = useCallback(async (id: number) => {
     if (!confirm("Delete this dashboard?")) return;
-    await fetch(`http://localhost:8000/admin/delete-dashboard/${id}`, {
+    await fetch(`${API_URL}/api/admin/delete-dashboard/${id}`, {
       method: "DELETE",
     });
     fetchDashboards();

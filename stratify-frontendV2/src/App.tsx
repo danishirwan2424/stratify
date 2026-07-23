@@ -11,6 +11,7 @@ import DashboardPage from "./components/dashboard/DashboardPage";
 import SuperAdminPage from "./pages/SuperAdminPage";
 import UserProfile from "./pages/UserProfile";
 import DashboardCanvas from "./components/workspace/views/DashboardCanvas";
+import { API_URL } from "./config/api";
 
 type User = {
   user_id?: string;
@@ -54,9 +55,9 @@ function App() {
 
     const interval = setInterval(() => {
       const token = sessionStorage.getItem("token");
-      if (!token) return; // Extra safety — don't ping if token is gone
+      if (!token) return; 
 
-      fetch("http://localhost:5000/api/auth/user/activity", {
+      fetch(`${API_URL}/api/auth/user/activity`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

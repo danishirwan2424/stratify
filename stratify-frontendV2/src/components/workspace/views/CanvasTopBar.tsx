@@ -4,9 +4,10 @@ import { ChevronLeft, BarChart3, Table, UserPlus, Save, Printer, Play } from "lu
 interface CanvasTopBarProps {
   projectName: string;
   onBack: () => void;
+  onSave: () => void;
 }
 
-export default function CanvasTopBar({ projectName, onBack }: CanvasTopBarProps) {
+export default function CanvasTopBar({ projectName, onBack, onSave,}: CanvasTopBarProps) {
   const [activeTab, setActiveTab] = useState<"charts" | "data">("charts");
 
   return (
@@ -70,7 +71,7 @@ export default function CanvasTopBar({ projectName, onBack }: CanvasTopBarProps)
           <span>Invite</span>
         </button>
 
-        <button className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow-sm transition">
+        <button onClick={onSave} className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow-sm transition">
           <Save size={14} />
           <span>Save</span>
         </button>

@@ -14,6 +14,7 @@ import Members from "../components/workspace/views/Members";
 import Invites from "../components/workspace/views/Invites";
 import Settings from "../components/workspace/views/Settings";
 import NewProject from "../components/workspace/views/NewProject/NewProject";
+import { API_URL } from "../config/api";
  
 type WorkspaceView =
   | "home"
@@ -55,10 +56,10 @@ export default function WorkspaceDashboard() {
         activityRes,
         insightsRes,
       ] = await Promise.all([
-        fetch("http://localhost:5000/api/home/stats", { headers: authHeaders }),
-        fetch("http://localhost:5000/api/home/projects", { headers: authHeaders }),
-        fetch("http://localhost:5000/api/home/activity", { headers: authHeaders }),
-        fetch("http://localhost:5000/api/home/insights", { headers: authHeaders }),
+        fetch(`${API_URL}/api/home/stats`, { headers: authHeaders }),
+        fetch(`${API_URL}/api/home/projects`, { headers: authHeaders }),
+        fetch(`${API_URL}/api/home/activity`, { headers: authHeaders }),
+        fetch(`${API_URL}/api/home/insights`, { headers: authHeaders }),
       ]);
 
       if (projectsRes.status === 401) {

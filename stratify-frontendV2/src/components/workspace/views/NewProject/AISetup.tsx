@@ -11,6 +11,7 @@ interface Dataset {
 
 interface Props {
   projectId: number;
+  projectName?: string;
   datasets: Dataset[];
   onBack: () => void;
   onFinish: (config: { objective: string; instructions: string }) => void;
@@ -26,7 +27,8 @@ const OBJECTIVES = [
   { 
     id: "strategic", 
     title: "Strategic Dashboard", 
-    desc: "Monitor long-term business strategies and high-level KPIs for executives and stakeholders." },
+    desc: "Monitor long-term business strategies and high-level KPIs for executives and stakeholders." 
+  },
   { 
     id: "tactical", 
     title: "Tactical Dashboard", 
@@ -36,14 +38,45 @@ const OBJECTIVES = [
 
 export default function AISetup({
   projectId,
+  projectName,
   datasets,
   onBack,
   onFinish,
   rawFileObject,
 }: Props) {
-  const [selectedObjective, setSelectedObjective] = useState("insights");
+  const [selectedObjective, setSelectedObjective] = useState("analytical");
   const [customInstructions, setCustomInstructions] = useState("");
   const [generating, setGenerating] = useState(false);
+
+  // Helper to safely write heavy payloads to storage
+  function safeSaveAnalyticsState(key: string, payload: unknown) {
+    const jsonString = JSON.stringify(payload);
+
+    try {
+      localStorage.setItem(key, jsonString);
+    } catch (error) {
+      if (error instanceof DOMException && (error.name === "QuotaExceededError" || error.code === 22)) {
+        console.warn("localStorage quota exceeded! Cleaning up old analytics states...");
+
+        // Prune old analytics states to free up room
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("analytics_state_")) {
+            localStorage.removeItem(k);
+          }
+        });
+
+        // Retry after cleanup
+        try {
+          localStorage.setItem(key, jsonString);
+        } catch (retryErr) {
+          console.warn("Storage still full after cleanup. Using sessionStorage as fallback.");
+          sessionStorage.setItem(key, jsonString);
+        }
+      } else {
+        throw error;
+      }
+    }
+  }
 
   async function handleGenerateDashboard() {
     if (!rawFileObject) {
@@ -67,6 +100,7 @@ export default function AISetup({
         method: "POST",
         body: formData,
       });
+
       if (!response.ok) {
         const errBody = await response.json().catch(() => null);
         throw new Error(`Server returned HTTP code ${response.status}: ${errBody?.message || "Unknown error"}`);
@@ -74,15 +108,14 @@ export default function AISetup({
       const data = await response.json();
 
       if (data.status === "success" || data.status === "no_chartable_columns") {
-        // Cross-tab handoff: the canvas tab reads this via the storage event.
-        localStorage.setItem(
-          `analytics_state_${projectId}`,
-          JSON.stringify({
-            widgets: data.widgets || [],
-            rows: data.rows || [],
-            objective: selectedObjective,
-          })
-        );
+        // Safe storage write with automatic quota cleanup
+        safeSaveAnalyticsState(`analytics_state_${projectId}`, {
+          widgets: data.widgets || [],
+          rows: data.rows || [], 
+          projectName: projectName || "Untitled Dashboard",
+          objective: selectedObjective,
+          projectId,
+        });
 
         onFinish({ objective: selectedObjective, instructions: customInstructions });
       } else {

@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { validateChartConfig } from "./validators/chartValidator";
+import { API_URL } from "../../config/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -360,7 +361,7 @@ const currentUserId = user.user_id;
   );
 
   try {
-    const res = await fetch("http://localhost:5000/api/invite", {
+    const res = await fetch(`${API_URL}/api/invite`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

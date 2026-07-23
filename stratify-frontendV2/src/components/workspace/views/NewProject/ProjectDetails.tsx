@@ -5,7 +5,7 @@ import WizardSteps from "./WizardSteps";
 interface Props {
   workspaceId: number;
   onCancel: () => void;
-  onNext: (projectId: number) => void;
+  onNext: (projectId: number, projectName: string) => void;
 }
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -38,7 +38,7 @@ export default function ProjectDetails({
 
       const token = sessionStorage.getItem("token");
 
-      const res = await fetch(`${API_URL}/projects`, {
+      const res = await fetch(`${API_URL}/api/projects`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -62,7 +62,7 @@ export default function ProjectDetails({
         throw new Error("No project ID returned from server.");
       }
 
-      onNext(data.project_id);
+      onNext(data.project_id, projectName);
     } catch (err) {
       console.error("Project creation error:", err);
       alert("Failed to create project. Please try again.");

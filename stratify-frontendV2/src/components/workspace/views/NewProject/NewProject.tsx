@@ -19,6 +19,7 @@ export default function NewProject({
 }: NewProjectProps) {
   const [step, setStep] = useState(1);
   const [projectId, setProjectId] = useState<number | null>(null);
+  const [projectName, setProjectName] = useState<string>("Untitled Dashboard");
   const [uploadedDatasets, setUploadedDatasets] = useState<any[]>([]);
 
   // Holds the raw file across wizard steps until AI Setup submits it for analysis.
@@ -31,7 +32,7 @@ export default function NewProject({
 
     const token = sessionStorage.getItem("token");
 
-    const res = await fetch(`${API_URL}/projects/${projectId}/ai-config`, {
+    const res = await fetch(`${API_URL}/api/projects/${projectId}/ai-config`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -63,8 +64,9 @@ export default function NewProject({
         <ProjectDetails
           workspaceId={Number(currentWorkspaceId)}
           onCancel={onCancel}
-          onNext={(newProjectId) => {
+          onNext={(newProjectId, newProjectName) => {
             setProjectId(newProjectId);
+            setProjectName(newProjectName);
             setStep(2);
           }}
         />
@@ -86,6 +88,7 @@ export default function NewProject({
       return (
         <AISetup
           projectId={projectId!}
+          projectName={projectName}
           datasets={uploadedDatasets}
           onBack={handleBack}
           onFinish={handleAISetupFinish}

@@ -3,6 +3,8 @@ import { Search, MoreHorizontal } from "lucide-react";
 import { Users, Shield, UserCheck, Clock } from "lucide-react";
 import StatsCard from "./StatsCard";
 
+import { API_URL } from "../../config/api";
+
 type User = {
   user_id: number;
   username: string;
@@ -29,7 +31,7 @@ export default function UsersPage({ currentUser }: Props) {
     try {
       setLoading(true);
       const res = await fetch(
-        `http://localhost:5000/api/admin/users?search=${search}`
+        `${API_URL}/api/admin/users?search=${search}`
       );
       const data = await res.json();
       setUsers(data.users || data);
@@ -48,7 +50,7 @@ export default function UsersPage({ currentUser }: Props) {
   // ACTIONS
   // =========================
   const promote = async (userId: number) => {
-    await fetch("http://localhost:5000/api/admin/promote", {
+    await fetch(`${API_URL}/api/admin/promote`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -63,7 +65,7 @@ export default function UsersPage({ currentUser }: Props) {
   };
 
   const toggleBan = async (userId: number, status: boolean) => {
-    await fetch("http://localhost:5000/api/admin/ban", {
+    await fetch(`${API_URL}/api/admin/ban`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: userId, is_banned: status }),
@@ -72,7 +74,7 @@ export default function UsersPage({ currentUser }: Props) {
   };
 
   const toggleVerify = async (userId: number, status: boolean) => {
-    await fetch("http://localhost:5000/api/admin/verify", {
+    await fetch(`${API_URL}/api/admin/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: userId, is_verified: status }),
