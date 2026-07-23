@@ -10,24 +10,13 @@ export default function ActivityCard({
   time,
 }: ActivityCardProps) {
   return (
-    <div className="flex justify-between items-start py-4">
-
-      <div>
-
-        <h3 className="font-medium">
-          {title}
-        </h3>
-
-        <p className="text-sm text-gray-500">
-          {subtitle}
-        </p>
-
+    <div className="flex justify-between items-start gap-3 py-3.5">
+      <div className="min-w-0">
+        <h3 className="text-sm font-medium text-gray-900 truncate">{title}</h3>
+        <p className="text-xs text-gray-500 mt-0.5 truncate">{subtitle}</p>
       </div>
 
-      <span className="text-xs text-gray-400">
-        {time}
-      </span>
-
+      <span className="shrink-0 text-xs text-gray-400 mt-0.5">{time}</span>
     </div>
   );
 }
