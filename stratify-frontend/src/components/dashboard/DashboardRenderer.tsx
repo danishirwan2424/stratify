@@ -578,6 +578,7 @@ export default function DashboardRenderer({
             const resolvedChart = resolvedChartsMap.get(card.id);
             const chartIndex = chartIndexMap.get(card.id);
             if (!resolvedChart) return null;
+            
 
             return (
               <div

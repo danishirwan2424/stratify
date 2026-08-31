@@ -1,40 +1,53 @@
-from python.core.chart_analyzers.file_data_loader import FileDataLoader
-from datetime import datetime
-import json
-import os
-import sys
-import traceback
-from typing import Optional, Any
-import anyio
-import time
-import logging
-from pydantic import BaseModel, EmailStr
-from contextlib import asynccontextmanager
-try:
-    from sqlalchemy.orm import Session  # type: ignore[import]
-except ImportError:
-    Session = Any
+"""Stratify FastAPI backend — dashboard generation, workspace/team management,
+dataset ingestion, and the AI query assistant."""
 
-from fastapi import FastAPI, Request, File, Form, HTTPException, Query, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import ORJSONResponse
-from dotenv import load_dotenv
+# ---------------------------------------------------------------------------
+# Standard library
+# ---------------------------------------------------------------------------
+import json
+import logging
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+import psycopg2
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Optional
+
+# ---------------------------------------------------------------------------
+# Third-party
+# ---------------------------------------------------------------------------
+import anyio
+import asyncpg
 import numpy as np
 import pandas as pd
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import ORJSONResponse
+from fastapi.responses import FileResponse
 from openai import OpenAI
-import asyncpg
+from pydantic import BaseModel, EmailStr
 
+# ---------------------------------------------------------------------------
+# Local application
+# ---------------------------------------------------------------------------
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
+from python.core.chart_analyzers.ai_brain import process_ai_query
+from python.core.chart_analyzers.file_data_loader import FileDataLoader
 from python.core.chart_recommender import ChartRecommender
 from python.core.dashboard_generator import DashboardTemplateEngine as DashboardGenerator
 from python.core.data_profiler import DataProfiler
-from python.core.engine import Engine
 from python.core.parser import Parser
 from python.services.excel_service import ExcelService
-from python.core.chart_analyzers.ai_brain import process_ai_query
 
 load_dotenv()
 
@@ -165,6 +178,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
+
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -196,7 +210,6 @@ async def upload_excel(
     )
 
 
-
 @app.middleware("http")
 async def terminal_speedometer(request: Request, call_next):
     start_time = time.perf_counter()
@@ -206,6 +219,132 @@ async def terminal_speedometer(request: Request, call_next):
     logger.info(f"{emoji} {request.method} {request.url.path} -> {ms:.2f}ms | {response.status_code}")
     return response
 
+
+
+
+# ------------------------------------------------
+# DATABASE BACKUP
+# ------------------------------------------------
+
+@app.post("/admin/database/backup")
+def create_database_backup():
+
+    # Find pg_dump
+    pg_dump = shutil.which(PG_DUMP_PATH)
+
+    if not pg_dump:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "pg_dump was not found. "
+                "Please make sure PostgreSQL is installed "
+                "and pg_dump is available in PATH, "
+                "or configure PG_DUMP_PATH in the .env file."
+            )
+        )
+
+    # Create timestamped backup filename
+    timestamp = datetime.now().strftime(
+        "%Y-%m-%d_%H-%M-%S"
+    )
+
+    backup_filename = (
+        f"stratify_backup_{timestamp}.dump"
+    )
+
+    backup_path = BACKUP_DIR / backup_filename
+
+    # Environment for pg_dump
+    env = os.environ.copy()
+
+    # Pass PostgreSQL password securely through environment
+    env["PGPASSWORD"] = DB_PASS
+
+    # pg_dump command
+    command = [
+        pg_dump,
+        "-h",
+        DB_HOST,
+        "-U",
+        DB_USER,
+        "-d",
+        DB_NAME,
+        "-F",
+        "c",
+        "-f",
+        str(backup_path),
+    ]
+
+    try:
+
+        result = subprocess.run(
+            command,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+
+        # Backup failed
+        if result.returncode != 0:
+
+            # Remove incomplete backup
+            if backup_path.exists():
+                backup_path.unlink()
+
+            error_message = (
+                result.stderr.strip()
+                or "Unknown pg_dump error."
+            )
+
+            raise HTTPException(
+                status_code=500,
+                detail=f"Database backup failed: {error_message}"
+            )
+
+        # Verify backup file exists
+        if not backup_path.exists():
+            raise HTTPException(
+                status_code=500,
+                detail="Backup command completed but backup file was not created."
+            )
+
+        # Get file size
+        file_size = backup_path.stat().st_size
+
+        return {
+            "success": True,
+            "message": "Database backup created successfully.",
+            "filename": backup_filename,
+            "size": file_size,
+            "path": str(backup_path),
+            "created_at": datetime.now().isoformat(),
+        }
+
+    except subprocess.TimeoutExpired:
+
+        if backup_path.exists():
+            backup_path.unlink()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database backup timed out after 5 minutes."
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        if backup_path.exists():
+            backup_path.unlink()
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unexpected backup error: {str(e)}"
+        )
+
+        
 
 # ---------------------------------------------------------------------------
 # DataFrame Utilities
@@ -424,7 +563,7 @@ async def process_upload(
         # 🪐 DATABASE WRITING AREA
         async with db_pool.acquire() as connection:
             async with connection.transaction(): # 👈 Anything inside this block rolls back if an error occurs!
-                
+
                 # 🛠️ DYNAMIC WORKSPACE PROVISIONING:
                 # If no workspace_id was sent from the frontend, build a brand new one dynamically
                 if not workspace_id:
@@ -618,17 +757,12 @@ async def get_workspaces(user_id: int = Query(...)):
                     "owner_user_id": row["owner_user_id"],
                     "is_pending": row["is_pending"]
                 })
-                
+
             return all_workspaces
-            
+
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
-
-
-from fastapi import HTTPException, status
-
-
 
 
 
@@ -695,7 +829,7 @@ async def get_dashboards(
                           OR wm.user_id = $1               -- Show if they are a member of its workspace
                           OR w.owner_user_id = $1           -- Show if they own the workspace
                           OR (d.workspace_id IS NULL AND EXISTS (
-                              SELECT 1 FROM user_dashboard_access sub_uda 
+                              SELECT 1 FROM user_dashboard_access sub_uda
                               WHERE sub_uda.dashboard_id = d.dashboard_id AND sub_uda.user_id = $1
                           ))
                       )
@@ -992,25 +1126,25 @@ async def permanently_delete(dashboard_id: int, user_id: int):
                 WHERE db.dashboard_id=$1 AND db.user_id=$2
                 """, dashboard_id, user_id
             )
-            
+
             if not row:
                 raise HTTPException(status_code=404, detail="Dashboard not found")
-                
+
             dataset_id = row["dataset_id"]
             file_path = row["file_path"]
-            
+
             # Safely delete file if it exists
             if file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
                 except Exception as e:
                     print(f"Failed to delete file: {e}")
-                    
+
             # Safely run the database deletions
             async with connection.transaction():
                 if dataset_id:
                     await connection.execute("DELETE FROM datasets WHERE dataset_id=$1", dataset_id)
-                    
+
                 await connection.execute(
                     "DELETE FROM dashboards WHERE dashboard_id=$1 AND user_id=$2",
                     dashboard_id, user_id
@@ -1083,20 +1217,17 @@ async def ingest_dataset_json(payload: dict):
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
-    
-
 
 
 # ---------------------------------------------------------------------------
 # User Profile Notifications
 # ---------------------------------------------------------------------------
-# 1. Update the payload properties to map cleanly to your features
 class NotificationSettingsPayload(BaseModel):
     enable_workspace_activity: bool       # Workspace Activity Summary
     enable_security_alerts: bool          # Security & Account Alerts
     enable_ai_prompts_summary: bool       # AI Recommendation Engine Prompts
 
-# 2. Fix the GET Endpoint to fetch your custom altered columns
+
 @app.get("/api/users/{user_id}/notifications")
 async def get_user_notifications(user_id: int):
     if not db_pool:
@@ -1105,9 +1236,9 @@ async def get_user_notifications(user_id: int):
         async with db_pool.acquire() as connection:
             row = await connection.fetchrow(
                 """
-                SELECT enable_workspace_activity, enable_security_alerts, enable_ai_prompts_summary 
+                SELECT enable_workspace_activity, enable_security_alerts, enable_ai_prompts_summary
                 FROM users WHERE user_id = $1
-                """, 
+                """,
                 user_id
             )
             if not row:
@@ -1116,7 +1247,7 @@ async def get_user_notifications(user_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database fetch error: {str(e)}")
 
-# 3. Add the complete PUT Endpoint to capture frontend state changes
+
 @app.put("/api/users/{user_id}/notifications")
 async def update_user_notifications(user_id: int, payload: NotificationSettingsPayload):
     if not db_pool:
@@ -1125,9 +1256,9 @@ async def update_user_notifications(user_id: int, payload: NotificationSettingsP
         async with db_pool.acquire() as connection:
             await connection.execute(
                 """
-                UPDATE users 
-                SET enable_workspace_activity = $1, 
-                    enable_security_alerts = $2, 
+                UPDATE users
+                SET enable_workspace_activity = $1,
+                    enable_security_alerts = $2,
                     enable_ai_prompts_summary = $3
                 WHERE user_id = $4
                 """,
@@ -1139,28 +1270,6 @@ async def update_user_notifications(user_id: int, payload: NotificationSettingsP
             return {"status": "success", "message": "Notification preferences updated successfully."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Database update error: {str(e)}")
-    
-
-
-
-# PUT: Modify individual states
-@app.put("/api/users/{user_id}/notifications")
-async def update_user_notifications(user_id: int, payload: NotificationSettingsPayload):
-    if not db_pool:
-        raise HTTPException(status_code=500, detail="Database engine missing.")
-    try:
-        async with db_pool.acquire() as connection:
-            await connection.execute(
-                """
-                UPDATE users 
-                SET notify_email_activity = $1, notify_email_security = $2, notify_push_suggestions = $3
-                WHERE user_id = $4
-                """,
-                payload.notify_email_activity, payload.notify_email_security, payload.notify_push_suggestions, user_id
-            )
-            return {"status": "success", "message": "Notification preferences synced successfully."}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database update failure: {str(e)}")
 
 
 # ---------------------------------------------------------------------------
@@ -1170,6 +1279,7 @@ class ProfileUpdatePayload(BaseModel):
     username: str
     email: EmailStr
     password: Optional[str] = None
+
 
 @app.put("/api/users/{user_id}")
 async def update_user_profile(user_id: int, payload: ProfileUpdatePayload):
@@ -1188,8 +1298,8 @@ async def update_user_profile(user_id: int, payload: ProfileUpdatePayload):
                 # If a new password is typed, update password alongside fields
                 await connection.execute(
                     """
-                    UPDATE users 
-                    SET username = $1, email = $2, password = $3, last_active = NOW() 
+                    UPDATE users
+                    SET username = $1, email = $2, password = $3, last_active = NOW()
                     WHERE user_id = $4
                     """,
                     payload.username, payload.email, payload.password, user_id
@@ -1198,8 +1308,8 @@ async def update_user_profile(user_id: int, payload: ProfileUpdatePayload):
                 # Keep existing password unchanged
                 await connection.execute(
                     """
-                    UPDATE users 
-                    SET username = $1, email = $2, last_active = NOW() 
+                    UPDATE users
+                    SET username = $1, email = $2, last_active = NOW()
                     WHERE user_id = $3
                     """,
                     payload.username, payload.email, user_id
@@ -1247,10 +1357,10 @@ async def accept_invitation(payload: dict):
                 # 1. Fetch details of the invitation
                 invite = await connection.fetchrow(
                     """
-                    SELECT workspace_id, role, status, created_by as inviter_id 
-                    FROM workspace_invites 
+                    SELECT workspace_id, role, status, created_by as inviter_id
+                    FROM workspace_invites
                     WHERE token = $1
-                    """, 
+                    """,
                     token
                 )
 
@@ -1283,8 +1393,8 @@ async def accept_invitation(payload: dict):
                 if already_member:
                     await connection.execute(
                         """
-                        UPDATE workspace_members 
-                        SET role = $3 
+                        UPDATE workspace_members
+                        SET role = $3
                         WHERE workspace_id = $1 AND user_id = $2
                         """,
                         workspace_id, int(user_id), role
@@ -1293,7 +1403,7 @@ async def accept_invitation(payload: dict):
                 else:
                     await connection.execute(
                         """
-                        INSERT INTO workspace_members (workspace_id, user_id, role) 
+                        INSERT INTO workspace_members (workspace_id, user_id, role)
                         VALUES ($1, $2, $3)
                         """,
                         workspace_id, int(user_id), role
@@ -1304,7 +1414,7 @@ async def accept_invitation(payload: dict):
                 dashboards = await connection.fetch(
                     """
                     SELECT dashboard_id, title, workspace_id, user_id
-                    FROM dashboards 
+                    FROM dashboards
                     WHERE (workspace_id = $1 OR user_id = $2)
                       AND deleted_at IS NULL
                     """,
@@ -1316,7 +1426,7 @@ async def accept_invitation(payload: dict):
                 # Loop through and link rows into user_dashboard_access for User B
                 for db in dashboards:
                     assigned_role = 'viewer' if role == 'member' else 'editor'
-                    
+
                     await connection.execute(
                         """
                         INSERT INTO user_dashboard_access (user_id, dashboard_id, role)
@@ -1408,7 +1518,7 @@ async def get_incoming_invites(user_id: int):
             # We join with the workspaces and users tables to display who sent it.
             rows = await connection.fetch(
                 """
-                SELECT 
+                SELECT
                     wi.invite_id,
                     wi.email,
                     wi.role,
@@ -1425,7 +1535,7 @@ async def get_incoming_invites(user_id: int):
                 """,
                 user_email
             )
-            
+
             return [
                 {
                     "invite_id": r["invite_id"],
@@ -1478,9 +1588,6 @@ async def get_sent_invites(workspace_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-
-
-
 @app.get("/api/workspaces/{workspace_id}/members")
 async def get_workspace_members_and_invites(workspace_id: int):
     if not db_pool:
@@ -1497,7 +1604,7 @@ async def get_workspace_members_and_invites(workspace_id: int):
                 """,
                 workspace_id,
             )
-            
+
             # 2. Fetch pending invitations from workspace_invites
             invite_rows = await connection.fetch(
                 """
@@ -1507,7 +1614,7 @@ async def get_workspace_members_and_invites(workspace_id: int):
                 """,
                 workspace_id,
             )
-            
+
             # Combine both lists together
             team_roster = []
             for r in member_rows:
@@ -1519,7 +1626,7 @@ async def get_workspace_members_and_invites(workspace_id: int):
                     "role": r["role"],
                     "status": r["status"]  # "Joined"
                 })
-                
+
             for r in invite_rows:
                 team_roster.append({
                     "id": r["id"],
@@ -1531,7 +1638,7 @@ async def get_workspace_members_and_invites(workspace_id: int):
                 })
 
             return team_roster
-            
+
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
@@ -1581,9 +1688,6 @@ async def send_invite_fastapi(payload: dict):
 
     if not workspace_id or not email or not user_id:
         raise HTTPException(status_code=400, detail="workspace_id, email, and user_id are required.")
-
-    import secrets
-    from datetime import timedelta
 
     try:
         async with db_pool.acquire() as connection:
@@ -1665,6 +1769,164 @@ async def learn_from_dataset(payload: dict):
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Learning failed: {str(e)}")
+
+
+# -----------------------------------------------------------
+# GET DATABASE BACKUP INFORMATION
+# -----------------------------------------------------------
+
+@app.get("/admin/database/backup-info")
+def get_database_backup_info():
+    try:
+        # Get all backup files
+        backup_files = sorted(
+            BACKUP_DIR.glob("*.dump"),
+            key=lambda file: file.stat().st_mtime,
+            reverse=True
+        )
+
+        # Get last backup
+        last_backup = None
+
+        if backup_files:
+            latest = backup_files[0]
+
+            last_backup = {
+                "filename": latest.name,
+                "size": latest.stat().st_size,
+                "created_at": datetime.fromtimestamp(
+                    latest.stat().st_mtime
+                ).isoformat(),
+            }
+
+        # Get database size
+        conn = psycopg2.connect(
+            host=DB_HOST,
+            database=DB_NAME,
+            user=DB_USER,
+            password=DB_PASS,
+        )
+
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "SELECT pg_database_size(%s);",
+            (DB_NAME,)
+        )
+
+        database_size = cursor.fetchone()[0]
+
+        cursor.close()
+        conn.close()
+
+        return {
+            "success": True,
+            "database_name": DB_NAME,
+            "database_size": database_size,
+            "backup_count": len(backup_files),
+            "last_backup": last_backup,
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to retrieve backup information: {str(e)}"
+        )
+
+
+# -----------------------------------------------------------
+# GET BACKUP HISTORY
+# -----------------------------------------------------------
+
+@app.get("/admin/database/backups")
+def get_backup_history():
+
+    try:
+        backup_files = sorted(
+            BACKUP_DIR.glob("*.dump"),
+            key=lambda file: file.stat().st_mtime,
+            reverse=True
+        )
+
+        backups = []
+
+        for file in backup_files:
+
+            backups.append({
+                "filename": file.name,
+                "size": file.stat().st_size,
+                "created_at": datetime.fromtimestamp(
+                    file.stat().st_mtime
+                ).isoformat(),
+            })
+
+        return {
+            "success": True,
+            "backups": backups,
+        }
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to retrieve backup history: {str(e)}"
+        )
+
+
+# -----------------------------------------------------------
+# DOWNLOAD DATABASE BACKUP
+# -----------------------------------------------------------
+
+@app.get("/admin/database/backups/{filename}/download")
+def download_database_backup(filename: str):
+
+    # Prevent path traversal
+    safe_filename = Path(filename).name
+
+    if safe_filename != filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid backup filename."
+        )
+
+    backup_path = BACKUP_DIR / safe_filename
+
+    if not backup_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Backup file not found."
+        )
+
+    if backup_path.suffix.lower() != ".dump":
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid backup file type."
+        )
+
+    return FileResponse(
+        path=str(backup_path),
+        filename=backup_path.name,
+        media_type="application/octet-stream",
+    )
+
+# -----------------------------------------------------------
+# DATABASE BACKUP CONFIGURATION
+# -----------------------------------------------------------
+
+BACKUP_DIR = Path(
+    os.getenv("BACKUP_DIR", "./backups")
+)
+
+BACKUP_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+PG_DUMP_PATH = os.getenv(
+    "PG_DUMP_PATH",
+    "pg_dump"
+)
+
 
 
 # ---------------------------------------------------------------------------

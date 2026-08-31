@@ -13,3 +13,5 @@ router.post("/signup", signup);
 router.post("/user/activity", verifyToken, updateLastActive);
 
 module.exports = router;
+
+

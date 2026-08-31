@@ -21,22 +21,6 @@ class DataProfiler:
 
     @staticmethod
     def profile(df: pd.DataFrame, schema: dict) -> dict:
-        """
-        Main profiling function.
-
-        Parameters
-        ----------
-        df : pd.DataFrame
-            The dataset to inspect.
-        schema : dict
-            The detected column groupings containing keys for 'metric',
-            'category', and 'time'.
-
-        Returns
-        -------
-        dict
-            A structured dictionary containing deep analytics summaries.
-        """
         # Step 1: Initialize profile result object.
         profile = {
             "column_stats": {},

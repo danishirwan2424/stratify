@@ -8,14 +8,16 @@ const pool = new Pool({
     port: 5432,
 });
 
-// --- ADD THIS TEST CODE ---
+
 pool.connect((err, client, release) => {
     if (err) {
         return console.error('Error acquiring client', err.stack);
     }
     console.log('Successfully connected to PostgreSQL!');
-    release(); // Release the client back to the pool
+    release(); 
 });
 // --------------------------
 
 module.exports = pool;
+
+

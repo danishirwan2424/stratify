@@ -3,13 +3,15 @@ import {
   Building2,
   LayoutDashboard,
   BarChart3,
+  Database,
 } from "lucide-react";
 
 type Tab =
   | "users"
   | "workspaces"
   | "dashboards"
-  | "analytics";
+  | "analytics"
+  | "database";
 
 type Props = {
   activeTab: Tab;
@@ -47,20 +49,20 @@ export default function AdminSidebar({
   activeTab,
   setActiveTab,
 }: Props) {
+  const currentUser = JSON.parse(
+    sessionStorage.getItem("user") || "{}"
+  );
 
-const currentUser = JSON.parse(
-  sessionStorage.getItem("user") || "{}"
-);
+  const role = (
+    currentUser.role || ""
+  ).toLowerCase();
 
-const role = (
-  currentUser.role || ""
-).toLowerCase();
-
-const isSuperAdmin =
-  role === "superadmin";
+  const isSuperAdmin =
+    role === "superadmin";
 
   return (
     <aside className="w-60 bg-white border-r p-4 flex flex-col">
+
       {/* TITLE */}
       <h2 className="text-lg font-bold mb-6 text-gray-800">
         {isSuperAdmin
@@ -71,6 +73,7 @@ const isSuperAdmin =
       {/* MENU */}
       <div className="space-y-1">
 
+        {/* USERS */}
         <SidebarButton
           icon={<Users size={16} />}
           label="Users"
@@ -78,6 +81,7 @@ const isSuperAdmin =
           onClick={() => setActiveTab("users")}
         />
 
+        {/* WORKSPACES */}
         <SidebarButton
           icon={<Building2 size={16} />}
           label="Workspaces"
@@ -85,24 +89,34 @@ const isSuperAdmin =
           onClick={() => setActiveTab("workspaces")}
         />
 
-        {/* SUPERADMIN ONLY */}
+        {/* SUPERADMIN ONLY - DASHBOARDS */}
         {isSuperAdmin && (
           <SidebarButton
             icon={<LayoutDashboard size={16} />}
             label="Dashboards"
             active={activeTab === "dashboards"}
-            onClick={() =>
-              setActiveTab("dashboards")
-            }
+            onClick={() => setActiveTab("dashboards")}
           />
         )}
 
+        {/* ANALYTICS */}
         <SidebarButton
           icon={<BarChart3 size={16} />}
           label="Analytics"
           active={activeTab === "analytics"}
           onClick={() => setActiveTab("analytics")}
         />
+
+        {/* SUPERADMIN ONLY - DATABASE BACKUP */}
+        {isSuperAdmin && (
+          <SidebarButton
+            icon={<Database size={16} />}
+            label="Database Backup"
+            active={activeTab === "database"}
+            onClick={() => setActiveTab("database")}
+          />
+        )}
+
       </div>
     </aside>
   );
