@@ -4,29 +4,25 @@ export function groupByCategory(
   valueKey: string,
   method: "avg" | "sum" = "avg"
 ) {
-  const grouped: Record<string, number[]> = {};
+  const grouped: Record<string, { sum: number; count: number }> = {};
 
   for (const row of data) {
     const category = row[categoryKey];
     const value = Number(row[valueKey]);
 
-    if (!category || isNaN(value)) continue;
+    if (category === undefined || category === null || category === "" || isNaN(value)) continue;
 
-    if (!grouped[category]) {
-      grouped[category] = [];
+    const bucket = grouped[category];
+    if (bucket) {
+      bucket.sum += value;
+      bucket.count += 1;
+    } else {
+      grouped[category] = { sum: value, count: 1 };
     }
-
-    grouped[category].push(value);
   }
 
-  return Object.entries(grouped).map(
-    ([category, values]) => ({
-      [categoryKey]: category,
-      [valueKey]:
-        method === "sum"
-          ? values.reduce((a, b) => a + b, 0)
-          : values.reduce((a, b) => a + b, 0) /
-            values.length,
-    })
-  );
+  return Object.entries(grouped).map(([category, { sum, count }]) => ({
+    [categoryKey]: category,
+    [valueKey]: method === "sum" ? sum : sum / count,
+  }));
 }

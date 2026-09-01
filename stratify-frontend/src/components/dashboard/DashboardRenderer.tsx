@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useRef, useEffect } from "react";
+import { useMemo, useState, useCallback, useRef, useEffect, memo } from "react";
 import ChartRenderer from "../../components/dashboard/ChartRenderer";
 import type { ChartConfig, DashboardDataRow } from "./types/dashboard.types";
 
@@ -37,6 +37,11 @@ const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 3.0;
 const ZOOM_SENSITIVITY = 0.001;
 const ZOOM_STEP = 0.15;
+
+// ✨ How far outside the visible viewport (in world px) a card is still
+// mounted with a live chart. Keeps panning smooth (no pop-in) without
+// paying for every chart on the canvas.
+const VISIBILITY_BUFFER = 400;
 
 type ResizeDir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -80,6 +85,76 @@ function buildCard(chart: ChartConfig, i: number, zIndex: number): CardState {
   };
 }
 
+// ✨ Isolated, memoized chart body. Only re-renders when its own chart
+// config, data, or visibility actually change — NOT when the card is
+// dragged/resized/panned (those only touch the position wrapper below).
+// This is what stops Chart.js from redoing work on every mouse-move frame.
+type ChartCardProps = {
+  chart: ChartConfig;
+  data: DashboardDataRow[];
+  isVisible: boolean;
+};
+
+const ChartCard = memo(function ChartCard({ chart, data, isVisible }: ChartCardProps) {
+  return (
+    <>
+      {chart.title && (
+        <div
+          style={{
+            padding: "10px 16px 0",
+            fontSize: 13,
+            fontWeight: 700,
+            color: "#1e1b4b",
+            letterSpacing: "-0.02em",
+            flexShrink: 0,
+            userSelect: "none",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {chart.title}
+        </div>
+      )}
+
+      <div style={{ flex: 1, minHeight: 0, padding: "8px 12px 12px" }}>
+        {chart.type && data?.length ? (
+          isVisible ? (
+            <div style={{ width: "100%", height: "100%" }}>
+              <ChartRenderer chart={chart} data={data} />
+            </div>
+          ) : (
+            // Off-screen placeholder — no Chart.js instance is created here,
+            // which is the actual cost we're avoiding.
+            <div
+              style={{
+                width: "100%",
+                height: "100%",
+                borderRadius: 8,
+                background:
+                  "repeating-linear-gradient(45deg, #f3f4f6, #f3f4f6 10px, #f9fafb 10px, #f9fafb 20px)",
+              }}
+            />
+          )
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              height: "100%",
+              color: "#d1d5db",
+              fontSize: 12,
+            }}
+          >
+            {!chart.type ? "Missing chart type" : "No data available"}
+          </div>
+        )}
+      </div>
+    </>
+  );
+});
+
 export default function DashboardRenderer({
   charts,
   data,
@@ -93,14 +168,14 @@ export default function DashboardRenderer({
   );
 
   const chartIndexMap = useMemo(() => {
-  const map = new Map<string, number>();
+    const map = new Map<string, number>();
 
-  activeCharts.forEach((chart, i) => {
-    map.set((chart.id ?? i).toString(), i);
-  });
+    activeCharts.forEach((chart, i) => {
+      map.set((chart.id ?? i).toString(), i);
+    });
 
-  return map;
-}, [activeCharts]);
+    return map;
+  }, [activeCharts]);
 
   // ✨ FIX: Safely resolve and normalize all chart configurations ONCE when data or charts change,
   // preventing heavy parsing loops and reference invalidations from running during pan/zoom animations.
@@ -159,6 +234,46 @@ export default function DashboardRenderer({
   useEffect(() => {
     viewportRef.current = viewport;
   }, [viewport]);
+
+  // ✨ Track the container's measured size so we can compute what's
+  // actually visible in world space for culling.
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      setContainerSize({ width, height });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // ✨ Which card ids currently fall inside the visible viewport (+ buffer).
+  // Cards outside this set skip mounting ChartRenderer entirely.
+  const visibleCardIds = useMemo(() => {
+    if (!containerSize.width || !containerSize.height) return null; // not measured yet — render all
+    if (isPresentationMode) return null; // presentation mode fits everything anyway
+
+    const { x, y, zoom } = viewport;
+    const worldLeft = -x / zoom - VISIBILITY_BUFFER;
+    const worldTop = -y / zoom - VISIBILITY_BUFFER;
+    const worldRight = worldLeft + containerSize.width / zoom + VISIBILITY_BUFFER * 2;
+    const worldBottom = worldTop + containerSize.height / zoom + VISIBILITY_BUFFER * 2;
+
+    const ids = new Set<string>();
+    cards.forEach((c) => {
+      const intersects =
+        c.x < worldRight &&
+        c.x + c.width > worldLeft &&
+        c.y < worldBottom &&
+        c.y + c.height > worldTop;
+      if (intersects) ids.add(c.id);
+    });
+    return ids;
+  }, [cards, viewport, containerSize, isPresentationMode]);
 
   // Sync cards when activeCharts changes
   useEffect(() => {
@@ -556,7 +671,7 @@ export default function DashboardRenderer({
         ref={containerRef}
         className={`w-full h-full overflow-hidden select-none cursor-default transition-colors      duration-200
           ${isPresentationMode ? "bg-white" : "bg-[#f8f8fc]"}
-          bg-[image:radial-gradient(circle_at_1px_1px,_rgba(139,92,246,0.15)_1.5px,     _transparent_0)]`} // ✨ Changed 'bg-' to 'bg-[image:]'
+          bg-[image:radial-gradient(circle_at_1px_1px,_rgba(139,92,246,0.15)_1.5px,     _transparent_0)]`}
         style={{
           backgroundSize: `${28 * viewport.zoom}px ${28 * viewport.zoom}px`,
           backgroundPosition: `${viewport.x}px ${viewport.y}px`,
@@ -571,14 +686,18 @@ export default function DashboardRenderer({
             transformOrigin: "0 0",
             transition: isInteracting ? "none" : "transform 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94)",
             willChange: "transform",
+            // ✨ Moved here from per-card: one style write instead of N,
+            // and it no longer needs to be threaded into the memoized
+            // ChartCard as a prop (which would break the memo).
+            pointerEvents: isZooming || isInteracting ? "none" : "auto",
           }}
         >
           {cards.map((card) => {
-            // ✨ Get pre-calculated configuration from cached Map
             const resolvedChart = resolvedChartsMap.get(card.id);
             const chartIndex = chartIndexMap.get(card.id);
             if (!resolvedChart) return null;
-            
+
+            const isVisible = visibleCardIds === null || visibleCardIds.has(card.id);
 
             return (
               <div
@@ -610,14 +729,14 @@ export default function DashboardRenderer({
                   {/* Drag handle / toolbar */}
                   {!isPresentationMode && (
                     <div
-style={{
-  display: "flex", alignItems: "center",
-  justifyContent: "space-between", // ✨ camelCase fix
-  padding: "10px 14px 8px",
-  borderBottom: "1px solid rgba(0,0,0,0.05)",
-  flexShrink: 0,
-  background: "linear-gradient(to bottom, rgba(248,248,252,0.9), rgba(255,255,255,0))",
-}}
+                      style={{
+                        display: "flex", alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "10px 14px 8px",
+                        borderBottom: "1px solid rgba(0,0,0,0.05)",
+                        flexShrink: 0,
+                        background: "linear-gradient(to bottom, rgba(248,248,252,0.9), rgba(255,255,255,0))",
+                      }}
                     >
                       <div
                         onMouseDown={(e) => onDragMouseDown(e, card.id)}
@@ -667,45 +786,8 @@ style={{
                     </div>
                   )}
 
-                  {/* Chart title */}
-                  {resolvedChart.title && (
-                    <div
-                      style={{
-                        padding: "10px 16px 0", fontSize: 13, fontWeight: 700,
-                        color: "#1e1b4b", letterSpacing: "-0.02em", flexShrink: 0,
-                        userSelect: "none", overflow: "hidden",
-                        textOverflow: "ellipsis", whiteSpace: "nowrap",
-                      }}
-                    >
-                      {resolvedChart.title}
-                    </div>
-                  )}
-
-                  {/* Chart body */}
-                  <div style={{ flex: 1, minHeight: 0, padding: "8px 12px 12px" }}>
-                    {resolvedChart.type && data?.length ? (
-                      <div
-                        style={{
-                          width: "100%", height: "100%",
-                          pointerEvents:
-                            isZooming || isInteracting
-                              ? "none"
-                              : "auto",
-                        }}
-                      >
-                        <ChartRenderer chart={resolvedChart} data={data} />
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          height: "100%", color: "#d1d5db", fontSize: 12,
-                        }}
-                      >
-                        {!resolvedChart.type ? "Missing chart type" : "No data available"}
-                      </div>
-                    )}
-                  </div>
+                  {/* ✨ Memoized chart title + body — isolated from drag/resize/pan re-renders */}
+                  <ChartCard chart={resolvedChart} data={data} isVisible={isVisible} />
 
                   {/* SE resize grip */}
                   {!isPresentationMode && (

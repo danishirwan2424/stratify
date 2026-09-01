@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   BarChart,
   Bar,
@@ -43,16 +44,54 @@ export default function BarRenderer({ chart, data }: ChartProps) {
   }
 
   const isCategorical = typeof data[0]?.[x] === "string";
+  const isStacked = chart.type === "stacked_bar_chart" || chart.type === "stacked_bar";
 
   // Only aggregate for non-stacked bar types
-  const shouldAggregate =
-    isCategorical &&
-    chart.type !== "stacked_bar_chart" &&
-    chart.type !== "stacked_bar";
+  const shouldAggregate = isCategorical && !isStacked;
 
-  const processedData = shouldAggregate
-    ? groupByCategory(data, x, y, "avg")
-    : data;
+  // ✨ Only the columns this chart actually plots. Recharts gets a much
+  // lighter row shape to iterate/diff instead of every raw column.
+  const neededKeys = useMemo(() => {
+    const keys = new Set<string>([x, y]);
+    if (y2) keys.add(y2);
+    if (z) keys.add(z);
+    return keys;
+  }, [x, y, y2, z]);
+
+  // ✨ Memoized — only recomputes when the inputs that actually affect it
+  // change, instead of on every render that reaches this component.
+  const processedData = useMemo(() => {
+    if (isStacked) return null; // stacked bar builds its own dataset below
+    if (shouldAggregate) return groupByCategory(data, x, y, "avg");
+
+    // Trim each row down to just the keys this chart uses.
+    return data.map((row) => {
+      const obj: Record<string, unknown> = {};
+      neededKeys.forEach((k) => {
+        obj[k] = row[k];
+      });
+      return obj;
+    });
+  }, [isStacked, shouldAggregate, data, x, y, neededKeys]);
+
+  const stackMetrics = useMemo(
+    () => [y, y2].filter(Boolean) as string[],
+    [y, y2]
+  );
+
+  // ✨ Memoized, and now only copies x + the stacked metrics per row instead
+  // of spreading the entire row.
+  const normalizedData = useMemo(() => {
+    if (!isStacked) return null;
+    return data.map((row) => {
+      const obj: Record<string, unknown> = { [x]: row[x] };
+      stackMetrics.forEach((metric) => {
+        const parsed = Number(row[metric]);
+        obj[metric] = isNaN(parsed) ? 0 : parsed;
+      });
+      return obj;
+    });
+  }, [isStacked, data, x, stackMetrics]);
 
   const renderChartBody = () => {
     switch (chart.type) {
@@ -61,7 +100,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
       case "bar_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={processedData} margin={chartMargin}>
+            <BarChart data={processedData ?? []} margin={chartMargin}>
               <CartesianGrid {...gridProps} />
               <XAxis dataKey={x} {...commonAxisStyle} />
               <YAxis {...commonAxisStyle} />
@@ -72,13 +111,11 @@ export default function BarRenderer({ chart, data }: ChartProps) {
         );
 
       /* ───────────────── GROUPED BAR ───────────────── */
-      // FIX: Added "grouped_bar" alias — ChartRenderer routes this type here
-      // but the old switch only had "grouped_bar_chart", so it fell to default → EmptyState
       case "grouped_bar":
       case "grouped_bar_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={processedData} margin={chartMargin}>
+            <BarChart data={processedData ?? []} margin={chartMargin}>
               <CartesianGrid {...gridProps} />
               <XAxis dataKey={x} {...commonAxisStyle} />
               <YAxis {...commonAxisStyle} />
@@ -94,27 +131,16 @@ export default function BarRenderer({ chart, data }: ChartProps) {
 
       /* ───────────────── STACKED BAR ───────────────── */
       case "stacked_bar":
-      case "stacked_bar_chart": {
-        const metrics = [y, y2].filter(Boolean) as string[];
-
-        const normalizedData = data.map((row) => {
-          const obj: any = { ...row };
-          metrics.forEach((metric) => {
-            const parsed = Number(row[metric]);
-            obj[metric] = isNaN(parsed) ? 0 : parsed;
-          });
-          return obj;
-        });
-
+      case "stacked_bar_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={normalizedData} margin={chartMargin}>
+            <BarChart data={normalizedData ?? []} margin={chartMargin}>
               <CartesianGrid {...gridProps} />
               <XAxis dataKey={x} {...commonAxisStyle} />
               <YAxis {...commonAxisStyle} />
               <Tooltip content={<PremiumTooltip />} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              {metrics.map((metric, i) => (
+              {stackMetrics.map((metric, i) => (
                 <Bar
                   key={`${metric}-${i}`}
                   dataKey={metric}
@@ -125,13 +151,12 @@ export default function BarRenderer({ chart, data }: ChartProps) {
             </BarChart>
           </ResponsiveContainer>
         );
-      }
 
       /* ───────────────── LINE CHART ───────────────── */
       case "line_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={processedData} margin={chartMargin}>
+            <LineChart data={processedData ?? []} margin={chartMargin}>
               <CartesianGrid {...gridProps} />
               <XAxis dataKey={x} {...commonAxisStyle} />
               <YAxis {...commonAxisStyle} />
@@ -163,7 +188,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
       case "area_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={processedData} margin={chartMargin}>
+            <AreaChart data={processedData ?? []} margin={chartMargin}>
               <defs>
                 <linearGradient id="areaFill0" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={COLORS[0]} stopOpacity={0.35} />
@@ -200,9 +225,6 @@ export default function BarRenderer({ chart, data }: ChartProps) {
         );
 
       /* ───────────────── SCATTER CHART ───────────────── */
-      // FIX: ScatterChart with XAxis/YAxis dataKey works differently than other
-      // charts — the data must be passed directly to <Scatter>, not the chart wrapper.
-      // Also removed dataKey from XAxis/YAxis for scatter (recharts handles it via data prop).
       case "scatter_chart":
         return (
           <ResponsiveContainer width="100%" height="100%">
@@ -211,7 +233,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
               <XAxis dataKey={x} name={x} {...commonAxisStyle} type="number" />
               <YAxis dataKey={y} name={y} {...commonAxisStyle} />
               <Tooltip content={<PremiumTooltip />} cursor={{ strokeDasharray: "3 3" }} />
-              <Scatter data={processedData} fill={COLORS[0]} fillOpacity={0.75} />
+              <Scatter data={processedData ?? []} fill={COLORS[0]} fillOpacity={0.75} />
             </ScatterChart>
           </ResponsiveContainer>
         );
@@ -226,7 +248,7 @@ export default function BarRenderer({ chart, data }: ChartProps) {
               <YAxis dataKey={y} name={y} {...commonAxisStyle} />
               <ZAxis dataKey={z ?? y} range={[40, 400]} />
               <Tooltip content={<PremiumTooltip />} />
-              <Scatter data={processedData} fill={COLORS[0]} fillOpacity={0.6} />
+              <Scatter data={processedData ?? []} fill={COLORS[0]} fillOpacity={0.6} />
             </ScatterChart>
           </ResponsiveContainer>
         );
